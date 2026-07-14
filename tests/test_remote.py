@@ -26,9 +26,13 @@ def test_render_launch_is_bounded_to_data_and_preserves_git(tmp_path: Path) -> N
     assert plan.session == "sparrow-smoke"
     assert "--exclude=.git/" not in plan.rsync_command
     assert "--exclude=.venv*/" in plan.rsync_command
-    assert "--exclude=.remote/" in plan.rsync_command
-    assert "--exclude=.cache/" in plan.rsync_command
-    assert "--exclude=tmp/" in plan.rsync_command
+    assert "--exclude=/.remote/" in plan.rsync_command
+    assert "--exclude=/.cache/" in plan.rsync_command
+    assert "--exclude=/tmp/" in plan.rsync_command
+    assert "--exclude=/runs/" in plan.rsync_command
+    assert "--exclude=/datasets/" in plan.rsync_command
+    assert "--exclude=/artifacts/" in plan.rsync_command
+    assert "--exclude=datasets/" not in plan.rsync_command
     assert "torch==2.9.1+cu128" in plan.setup_command[-1]
     assert "preflight configs/smoke.yaml --strict" in plan.preflight_command[-1]
     assert plan.setup_command[-1].startswith("bash -lc '")

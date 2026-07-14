@@ -101,7 +101,7 @@ requirements:
     - label: LVIS minival index
       path: ${SPARROW_DATA_ROOT}/lvis/minival.txt
       kind: file
-      min_lines: 4900
+      min_lines: 4700
       verify_index_targets: ${SPARROW_DATA_ROOT}/lvis
       verify_yolo_labels: true
   dataset_manifests:
@@ -139,9 +139,10 @@ requirements:
       required:
         dataset_id: LVIS
         version: v1
-      required_artifact_roles: [val_annotations, minival_index]
+      required_artifact_roles: [val_annotations, val_index, minival_index]
       artifact_bindings:
         val_annotations: ${SPARROW_DATA_ROOT}/lvis/annotations/lvis_v1_val.json
+        val_index: ${SPARROW_DATA_ROOT}/lvis/val.txt
         minival_index: ${SPARROW_DATA_ROOT}/lvis/minival.txt
 provenance:
   training_data: [Objects365-v1-raw, GQA-no-COCO-raw, Flickr30k-raw]

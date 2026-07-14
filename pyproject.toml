@@ -11,7 +11,11 @@ requires-python = ">=3.10,<3.13"
 license = { text = "AGPL-3.0-or-later" }
 authors = [{ name = "SPARROW-OVD contributors" }]
 dependencies = [
+  "clip @ git+https://github.com/ultralytics/CLIP.git@0fa238b2ba553fe76dc158348d8e34625e3e2470",
+  "lvis @ git+https://github.com/lvis-dataset/lvis-api.git@7d7f07def11da91f8b2710ce352c62a78fd5a7ad",
+  "Pillow==12.3.0",
   "PyYAML>=6.0.2,<7",
+  "pycocotools==2.0.11",
   "ultralytics==8.4.95",
 ]
 
@@ -25,7 +29,6 @@ export = [
   "onnxruntime>=1.20,<1.24",
 ]
 train = [
-  "clip @ git+https://github.com/ultralytics/CLIP.git@0fa238b2ba553fe76dc158348d8e34625e3e2470",
 ]
 
 [project.scripts]
@@ -50,3 +53,6 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.uv.extra-build-dependencies]
+lvis = ["pip"]

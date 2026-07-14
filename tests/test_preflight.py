@@ -76,6 +76,40 @@ def test_preflight_rejects_dataset_tree_above_maximum_count(tmp_path: Path) -> N
     )
 
 
+def test_preflight_samples_first_nonempty_yolo_label(tmp_path: Path) -> None:
+    labels = tmp_path / "labels"
+    labels.mkdir()
+    (labels / "000-empty.txt").write_text("", encoding="utf-8")
+    (labels / "001-object.txt").write_text("0 0.5 0.5 0.25 0.25\n", encoding="utf-8")
+    spec = {
+        "name": "background-labels",
+        "family": "yolo",
+        "model": {"architecture": "yolo26n.yaml"},
+        "data": "coco8.yaml",
+        "train": {"device": "cpu", "project": str(tmp_path / "runs")},
+        "requirements": {
+            "dataset_paths": [
+                {
+                    "label": "labels with backgrounds",
+                    "path": str(labels),
+                    "kind": "dir",
+                    "min_entries": 2,
+                    "glob": "**/*.txt",
+                    "sample_yolo_label": True,
+                }
+            ],
+            "min_gpus": 0,
+            "run_root": str(tmp_path),
+            "ultralytics_version": "8.4.95",
+        },
+        "_source": str(tmp_path / "config.yaml"),
+    }
+    with patch("sparrow_ovd.preflight.importlib.metadata.version", return_value="8.4.95"):
+        report = run_preflight(spec, plan=build_plan(spec))
+    check = next(item for item in report.checks if item.name == "dataset:labels with backgrounds")
+    assert check.status == "pass"
+
+
 def test_preflight_checks_the_configured_gpu_indices() -> None:
     spec = {
         "name": "gpu-test",

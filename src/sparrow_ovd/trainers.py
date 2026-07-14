@@ -7,12 +7,88 @@ import os
 from pathlib import Path
 from typing import Any
 
+from ultralytics.data import GroundingDataset, YOLOConcatDataset, build_yolo_dataset
 from ultralytics.models.yolo import yoloe
 from ultralytics.models.yolo.detect import DetectionTrainer
+from ultralytics.utils import colorstr
+from ultralytics.utils.torch_utils import unwrap_model
 
-from .manifest import write_checkpoint_provenance
+from .manifest import sha256_file, write_checkpoint_provenance
 
 CONTRACT_ENV = "SPARROW_PROVENANCE_CONTRACT"
+
+_OFFICIAL_GROUNDING_ANNOTATIONS = {
+    "final_mixed_train_no_coco.json": {
+        "sha256": "3097d08cdbe7469bdc07a7d71bfe4cc8ec230d7b5488c3609d93acdfb3a8a3a2",
+        "instances": 3_681_344,
+    },
+    "final_flickr_separateGT_train.json": {
+        "sha256": "00805253492afd77c066b7132612f8c5fb6a4d0f8bff6d593cbfec23e1aac173",
+        "instances": 640_704,
+    },
+}
+
+
+class SparrowGroundingDataset(GroundingDataset):
+    """Grounding dataset with identities fixed to the reviewed public annotations."""
+
+    def verify_labels(self, labels: list[dict[str, Any]]) -> None:
+        """Verify official annotation identity before accepting its instance count.
+
+        Ultralytics 8.4.95 expects 3,681,235 instances for the public GQA filename,
+        while the reviewed GLIP artifact contains 3,681,344 after the package's own
+        filtering. Binding the corrected count to the full file digest keeps this
+        compatibility shim fail-closed instead of disabling upstream verification.
+        """
+
+        filename = Path(self.json_file).name
+        expected = _OFFICIAL_GROUNDING_ANNOTATIONS.get(filename)
+        if expected is None:
+            super().verify_labels(labels)
+            return
+
+        actual_hash = sha256_file(self.json_file)
+        if actual_hash != expected["sha256"]:
+            raise AssertionError(
+                f"'{self.json_file}' has SHA-256 {actual_hash}, expected {expected['sha256']}"
+            )
+        instance_count = sum(label["bboxes"].shape[0] for label in labels)
+        if instance_count != expected["instances"]:
+            raise AssertionError(
+                f"'{self.json_file}' has {instance_count} instances, "
+                f"expected {expected['instances']}."
+            )
+
+
+def _build_sparrow_grounding(
+    cfg: Any,
+    img_path: str,
+    json_file: str,
+    batch: int,
+    *,
+    stride: int,
+    max_samples: int,
+) -> SparrowGroundingDataset:
+    """Build the pinned grounding dataset without changing Ultralytics globally."""
+
+    return SparrowGroundingDataset(
+        img_path=img_path,
+        json_file=json_file,
+        max_samples=max_samples,
+        imgsz=cfg.imgsz,
+        batch_size=batch,
+        augment=True,
+        hyp=cfg,
+        rect=cfg.rect,
+        cache=cfg.cache or None,
+        single_cls=cfg.single_cls or False,
+        stride=stride,
+        pad=0.0,
+        prefix=colorstr("train: "),
+        task=cfg.task,
+        classes=cfg.classes,
+        fraction=cfg.fraction,
+    )
 
 
 def checkpoint_resume_state(trainer: Any, *, allow_resume: bool) -> dict[str, Any]:
@@ -89,6 +165,59 @@ class SparrowDetectionTrainer(ProvenanceCheckpointMixin, DetectionTrainer):
     """Detection trainer with atomic per-checkpoint provenance."""
 
 
+class SparrowYOLOETrainerFromScratch(
+    ProvenanceCheckpointMixin, yoloe.YOLOETrainerFromScratch
+):
+    """YOLOE trainer using hash-bound public grounding annotations."""
+
+    def build_dataset(
+        self,
+        img_path: list[str | dict[str, str]] | str,
+        mode: str = "train",
+        batch: int | None = None,
+    ) -> Any:
+        """Build mixed training data with :class:`SparrowGroundingDataset`."""
+
+        gs = max(int(unwrap_model(self.model).stride.max() if self.model else 0), 32)
+        if mode != "train":
+            return build_yolo_dataset(
+                self.args,
+                img_path,
+                batch,
+                self.data,
+                mode=mode,
+                rect=False,
+                stride=gs,
+            )
+        if isinstance(img_path, str):
+            sources: list[str | dict[str, str]] = [img_path]
+        else:
+            sources = img_path
+        resolved_batch = int(batch if batch is not None else self.args.batch)
+        datasets = [
+            build_yolo_dataset(
+                self.args,
+                source,
+                resolved_batch,
+                self.training_data[source],
+                stride=gs,
+                multi_modal=True,
+            )
+            if isinstance(source, str)
+            else _build_sparrow_grounding(
+                self.args,
+                source["img_path"],
+                source["json_file"],
+                resolved_batch,
+                stride=gs,
+                max_samples=self.data["nc"],
+            )
+            for source in sources
+        ]
+        self.set_text_embeddings(datasets, resolved_batch)
+        return YOLOConcatDataset(datasets) if len(datasets) > 1 else datasets[0]
+
+
 _YOLOE_BASE_NAMES = (
     "YOLOEPEFreeTrainer",
     "YOLOEPESegTrainer",
@@ -97,11 +226,12 @@ _YOLOE_BASE_NAMES = (
     "YOLOESegTrainerFromScratch",
     "YOLOESegVPTrainer",
     "YOLOETrainer",
-    "YOLOETrainerFromScratch",
     "YOLOEVPTrainer",
 )
 
-TRAINERS: dict[str, type] = {}
+TRAINERS: dict[str, type] = {
+    "YOLOETrainerFromScratch": SparrowYOLOETrainerFromScratch,
+}
 for _base_name in _YOLOE_BASE_NAMES:
     _class_name = "Sparrow" + _base_name
     _trainer = type(
@@ -126,6 +256,8 @@ def get_trainer(name: str | None, family: str) -> type:
 __all__ = [
     "CONTRACT_ENV",
     "SparrowDetectionTrainer",
+    "SparrowGroundingDataset",
+    "SparrowYOLOETrainerFromScratch",
     "checkpoint_resume_state",
     "get_trainer",
     "refresh_checkpoint_sidecars",

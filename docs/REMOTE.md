@@ -95,3 +95,24 @@ uv run sparrow remote-launch \
 The full stages fail before tmux creation until all data/asset/provenance gates pass and
 both GPUs each have at least the configured 32 GiB free. This is intentional. No
 dataset or model is downloaded by a training process.
+
+For the complete one-GPU nano schedule, use the separately reviewed nano configs:
+
+```bash
+uv run sparrow remote-launch \
+  configs/train/01_yolo26n_objects365_1gpu_full.yaml \
+  --host benwulab-remote \
+  --env-mode inherited-cu128
+
+uv run sparrow remote-launch \
+  configs/train/02_yoloe26n_text_1gpu_full.yaml \
+  --host benwulab-remote \
+  --env-mode inherited-cu128 \
+  --weights /data/benwulab/sparrow-ovd/runs/train/\
+yolo26n-objects365v1-public-approx-1gpu-full/weights/best.pt
+```
+
+These configs require 20 GiB free on GPU 1 and use batch 8 to retain memory headroom
+when the host's existing inference services are present. They do not stop, restart, or
+reconfigure those services. A bounded CUDA smoke must pass after every source or
+environment change before a full-data session is created.

@@ -97,6 +97,135 @@ def _remote_launch_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def _eval_bbox_command(args: argparse.Namespace) -> int:
+    from .evaluation import BBoxEvaluationRequest, run_bbox_evaluation
+
+    summary = run_bbox_evaluation(
+        BBoxEvaluationRequest(
+            checkpoint=args.checkpoint,
+            config=args.config,
+            images=args.images,
+            annotations=args.annotations,
+            prompts=args.prompts,
+            output=args.output,
+            protocol=args.protocol,
+            protocol_manifest=args.protocol_manifest,
+            inference_path=args.inference_path,
+            mobileclip2=args.mobileclip2,
+            mobileclip2_sha256=args.mobileclip2_sha256,
+            imgsz=args.imgsz,
+            batch=args.batch,
+            device=args.device,
+            conf=args.conf,
+            iou=args.iou,
+            max_det=args.max_det,
+            half=args.half,
+            overwrite=args.overwrite,
+        )
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+def _prompts_from_annotations_command(args: argparse.Namespace) -> int:
+    from .evaluation import prompts_from_annotations
+
+    summary = prompts_from_annotations(
+        args.annotations,
+        args.output,
+        overwrite=args.overwrite,
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+def _prompts_from_dataset_yaml_command(args: argparse.Namespace) -> int:
+    from .evaluation import prompts_from_dataset_yaml
+
+    summary = prompts_from_dataset_yaml(
+        args.annotations,
+        args.dataset_yaml,
+        args.output,
+        overwrite=args.overwrite,
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+def _data_verify_command(args: argparse.Namespace) -> int:
+    from .dataset_prep import ArchiveIdentity, verify_archive
+
+    summary = verify_archive(
+        ArchiveIdentity(args.archive, args.expected_bytes, args.sha256)
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+def _data_extract_command(args: argparse.Namespace) -> int:
+    from .dataset_prep import ArchiveIdentity, safe_extract_archive
+
+    summary = safe_extract_archive(
+        ArchiveIdentity(args.archive, args.expected_bytes, args.sha256), args.destination
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+def _data_manifest_command(args: argparse.Namespace) -> int:
+    from .dataset_prep import parse_artifacts, parse_key_values, write_dataset_manifest
+
+    summary = write_dataset_manifest(
+        args.output,
+        dataset_id=args.dataset_id,
+        artifacts=parse_artifacts(args.artifact),
+        counts=parse_key_values(args.count, require_integer=True),
+        fields=parse_key_values(args.field),
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+def _data_prepare_lvis_command(args: argparse.Namespace) -> int:
+    from .dataset_prep import prepare_lvis
+
+    summary = prepare_lvis(
+        coco_root=args.coco_root,
+        lvis_root=args.lvis_root,
+        val_annotations=args.val_annotations,
+        val_index=args.val_index,
+        minival_index=args.minival_index,
+        manifest=args.manifest,
+        mode=args.mode,
+        expected_coco_train_images=args.expected_coco_train_images,
+        expected_coco_val_images=args.expected_coco_val_images,
+        expected_lvis_val_images=args.expected_lvis_val_images,
+        expected_lvis_val_annotations=args.expected_lvis_val_annotations,
+        expected_lvis_categories=args.expected_lvis_categories,
+        expected_val_index_images=args.expected_val_index_images,
+        expected_minival_images=args.expected_minival_images,
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
+def _data_prepare_objects365_v1_command(args: argparse.Namespace) -> int:
+    from .dataset_prep import prepare_objects365_v1
+
+    summary = prepare_objects365_v1(
+        train_annotations=args.train_annotations,
+        val_annotations=args.val_annotations,
+        train_image_root=args.train_image_root,
+        val_image_root=args.val_image_root,
+        descriptor=args.descriptor,
+        objects365_root=args.objects365_root,
+        manifest=args.manifest,
+        mode=args.mode,
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sparrow", description="SPARROW-OVD research harness")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -151,6 +280,134 @@ def build_parser() -> argparse.ArgumentParser:
     remote_launch.add_argument("--timeout", type=int, default=1800)
     remote_launch.add_argument("--dry-run", action="store_true")
     remote_launch.set_defaults(handler=_remote_launch_command)
+
+    eval_bbox = subparsers.add_parser(
+        "eval-bbox", help="run YOLOE inference and official bbox evaluation"
+    )
+    eval_bbox.add_argument("checkpoint", type=Path)
+    eval_bbox.add_argument("--config", type=Path, required=True)
+    eval_bbox.add_argument("--images", type=Path, required=True)
+    eval_bbox.add_argument("--annotations", type=Path, required=True)
+    eval_bbox.add_argument("--prompts", type=Path, required=True)
+    eval_bbox.add_argument("--output", type=Path, required=True)
+    protocol = eval_bbox.add_mutually_exclusive_group(required=True)
+    protocol.add_argument(
+        "--protocol",
+        choices=(
+            "yoloe26-coco-val2017-box-text-e2e",
+            "yoloe26-coco-val2017-box-text-nms",
+            "yoloe26-lvis-v1-minival-box-text-e2e-fixed-ap",
+            "yoloe26-lvis-v1-minival-box-text-nms-fixed-ap",
+            "sparrow-yoloe26-lvis-v1-val-box-text-e2e-fixed-ap",
+            "sparrow-yoloe26-lvis-v1-val-box-text-nms-fixed-ap",
+        ),
+    )
+    protocol.add_argument(
+        "--protocol-manifest",
+        type=Path,
+        help="strict schema-v1 custom/ODinW protocol manifest (never an official claim)",
+    )
+    eval_bbox.add_argument("--inference-path", choices=("e2e", "nms"), required=True)
+    eval_bbox.add_argument("--mobileclip2", type=Path, required=True)
+    eval_bbox.add_argument("--mobileclip2-sha256", required=True)
+    eval_bbox.add_argument("--imgsz", type=int, default=640)
+    eval_bbox.add_argument("--batch", type=int, default=8)
+    eval_bbox.add_argument("--device", default="0")
+    eval_bbox.add_argument("--conf", type=float, default=0.001)
+    eval_bbox.add_argument("--iou", type=float, default=0.7)
+    eval_bbox.add_argument(
+        "--max-det",
+        type=int,
+        help="optional assertion; the selected protocol supplies the actual inference cap",
+    )
+    eval_bbox.add_argument("--half", action="store_true")
+    eval_bbox.add_argument("--overwrite", action="store_true")
+    eval_bbox.set_defaults(handler=_eval_bbox_command)
+
+    prompts = subparsers.add_parser(
+        "prompts-from-annotations",
+        help="write ordered exact-name prompts from COCO/LVIS annotations",
+    )
+    prompts.add_argument("--annotations", type=Path, required=True)
+    prompts.add_argument("--output", type=Path, required=True)
+    prompts.add_argument("--overwrite", action="store_true")
+    prompts.set_defaults(handler=_prompts_from_annotations_command)
+
+    yaml_prompts = subparsers.add_parser(
+        "prompts-from-dataset-yaml",
+        help="write pinned YOLOE LVIS synonym prompts from its dataset YAML",
+    )
+    yaml_prompts.add_argument("--annotations", type=Path, required=True)
+    yaml_prompts.add_argument("--dataset-yaml", type=Path, required=True)
+    yaml_prompts.add_argument("--output", type=Path, required=True)
+    yaml_prompts.add_argument("--overwrite", action="store_true")
+    yaml_prompts.set_defaults(handler=_prompts_from_dataset_yaml_command)
+
+    data_verify = subparsers.add_parser(
+        "data-verify", help="verify an already-downloaded dataset archive"
+    )
+    data_verify.add_argument("archive", type=Path)
+    data_verify.add_argument("--expected-bytes", type=int, required=True)
+    data_verify.add_argument("--sha256")
+    data_verify.set_defaults(handler=_data_verify_command)
+
+    data_extract = subparsers.add_parser(
+        "data-extract", help="verify and safely extract a dataset archive"
+    )
+    data_extract.add_argument("archive", type=Path)
+    data_extract.add_argument("destination", type=Path)
+    data_extract.add_argument("--expected-bytes", type=int, required=True)
+    data_extract.add_argument("--sha256")
+    data_extract.set_defaults(handler=_data_extract_command)
+
+    data_manifest = subparsers.add_parser(
+        "data-manifest", help="hash prepared dataset artifacts into a schema-v1 manifest"
+    )
+    data_manifest.add_argument("output", type=Path)
+    data_manifest.add_argument("--dataset-id", required=True)
+    data_manifest.add_argument("--artifact", action="append", default=[], metavar="ROLE=PATH")
+    data_manifest.add_argument("--count", action="append", default=[], metavar="KEY=INTEGER")
+    data_manifest.add_argument("--field", action="append", default=[], metavar="KEY=VALUE")
+    data_manifest.set_defaults(handler=_data_manifest_command)
+
+    data_prepare_lvis = subparsers.add_parser(
+        "data-prepare-lvis", help="materialize and audit local COCO/LVIS v1 validation assets"
+    )
+    data_prepare_lvis.add_argument("--coco-root", type=Path, required=True)
+    data_prepare_lvis.add_argument("--lvis-root", type=Path, required=True)
+    data_prepare_lvis.add_argument("--val-annotations", type=Path, required=True)
+    data_prepare_lvis.add_argument("--val-index", type=Path, required=True)
+    data_prepare_lvis.add_argument("--minival-index", type=Path, required=True)
+    data_prepare_lvis.add_argument("--manifest", type=Path, required=True)
+    data_prepare_lvis.add_argument(
+        "--mode", choices=("symlink", "hardlink", "copy"), default="symlink"
+    )
+    data_prepare_lvis.add_argument("--expected-coco-train-images", type=int, default=118_287)
+    data_prepare_lvis.add_argument("--expected-coco-val-images", type=int, default=5_000)
+    data_prepare_lvis.add_argument("--expected-lvis-val-images", type=int, default=19_809)
+    data_prepare_lvis.add_argument(
+        "--expected-lvis-val-annotations", type=int, default=244_707
+    )
+    data_prepare_lvis.add_argument("--expected-lvis-categories", type=int, default=1_203)
+    data_prepare_lvis.add_argument("--expected-val-index-images", type=int, default=19_626)
+    data_prepare_lvis.add_argument("--expected-minival-images", type=int, default=4_752)
+    data_prepare_lvis.set_defaults(handler=_data_prepare_lvis_command)
+
+    data_prepare_objects365 = subparsers.add_parser(
+        "data-prepare-objects365-v1",
+        help="validate and atomically convert Objects365-v1 COCO data to YOLO format",
+    )
+    data_prepare_objects365.add_argument("--train-annotations", type=Path, required=True)
+    data_prepare_objects365.add_argument("--val-annotations", type=Path, required=True)
+    data_prepare_objects365.add_argument("--train-image-root", type=Path, required=True)
+    data_prepare_objects365.add_argument("--val-image-root", type=Path, required=True)
+    data_prepare_objects365.add_argument("--descriptor", type=Path, required=True)
+    data_prepare_objects365.add_argument("--objects365-root", type=Path, required=True)
+    data_prepare_objects365.add_argument("--manifest", type=Path, required=True)
+    data_prepare_objects365.add_argument(
+        "--mode", choices=("symlink", "hardlink", "copy"), default="symlink"
+    )
+    data_prepare_objects365.set_defaults(handler=_data_prepare_objects365_v1_command)
     return parser
 
 

@@ -4,6 +4,8 @@ import pytest
 
 from sparrow_ovd.config import ConfigError, apply_overrides, expand_environment, load_config
 
+ROOT = Path(__file__).resolve().parents[1]
+
 BASE_CONFIG = """
 name: test-run
 family: yolo
@@ -57,3 +59,26 @@ def test_data_and_provenance_overrides_are_rejected(tmp_path: Path) -> None:
     ):
         with pytest.raises(ConfigError, match="protected"):
             apply_overrides(spec, [unsafe])
+
+
+def test_one_gpu_full_configs_bind_nano_producer_and_safe_device() -> None:
+    stage1 = load_config(
+        ROOT / "configs/train/01_yolo26n_objects365_1gpu_full.yaml", expand_env=False
+    )
+    stage2 = load_config(
+        ROOT / "configs/train/02_yoloe26n_text_1gpu_full.yaml", expand_env=False
+    )
+
+    assert stage1["model"]["architecture"] == "yolo26n.yaml"
+    assert stage1["train"]["epochs"] == 150
+    assert stage1["train"]["batch"] == 8
+    assert stage1["train"]["device"] == "1"
+    assert stage1["requirements"]["min_gpus"] == 1
+    assert stage2["model"]["architecture"] == "yoloe-26n.yaml"
+    assert stage2["model"]["required_producer_experiment"] == stage1["name"]
+    assert stage2["model"]["required_producer_config"].endswith(
+        "01_yolo26n_objects365_1gpu_full.yaml"
+    )
+    assert stage2["train"]["epochs"] == 30
+    assert stage2["train"]["batch"] == 8
+    assert stage2["train"]["device"] == "1"

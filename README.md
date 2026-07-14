@@ -26,8 +26,11 @@ Primary references: [DINO-X](https://arxiv.org/abs/2411.14347),
   `0.5/0.5`, and this repository does not reproduce the unpublished 4,585-class
   annotation-refinement engine. Those differences are written into every manifest.
 - COCO, LVIS, ODinW, and DINO-X protocols are represented by 46 validated registry
-  records. The registry prevents invalid aggregation; it is **not** a prediction or
-  evaluator implementation for all listed tasks.
+  records. YOLOE bbox evaluation is implemented for COCOeval and LVIS v1 Fixed AP, with
+  exact official split identities, E2E/NMS separation, protocol-bound output caps,
+  completed-checkpoint provenance, local MobileCLIP2 hashing, installed prompt-tensor
+  attestation, and a full image-content index. ODinW/custom runs require their own bound
+  non-official protocol manifest. The registry is **not** an evaluator for every task.
 - `DynamicPromptHead` supports runtime prompt matrices, exact chunked scoring,
   low-rank adaptation, quality fusion, and fixed top-k output. It has a real optional
   ONNX/ONNX Runtime export-parity test, but is not yet wired into YOLOE training.
@@ -51,8 +54,9 @@ The original `configs/datasets/benchmark_matrix.yaml` entry point and
 `--compared_by` spelling remain supported for compatibility with the earlier command
 examples.
 
-Install `--extra train` before a YOLOE text-prompt run. That extra pins the Ultralytics
-CLIP fork to a specific Git commit. Runtime auto-install is disabled.
+The base environment pins the Ultralytics CLIP tokenizer fork and Pillow versions.
+Evaluation additionally requires an explicitly supplied local `mobileclip2_b.ts` and
+expected SHA-256; runtime installation and weight downloads are disabled.
 
 A one-epoch CPU smoke lives at `configs/train/00_smoke.yaml`; the bounded CUDA smoke is
 `configs/train/00_remote_gpu_smoke.yaml`.
@@ -79,7 +83,8 @@ uv run sparrow preflight configs/train/02_yoloe26s_text.yaml --strict
 uv run sparrow train configs/train/02_yoloe26s_text.yaml --strict
 ```
 
-See [training contract](docs/TRAINING.md), [benchmark scope](docs/BENCHMARKS.md), and
+See [data preparation](docs/DATA_PREPARATION.md),
+[training contract](docs/TRAINING.md), [benchmark scope](docs/BENCHMARKS.md), and
 [remote execution](docs/REMOTE.md).
 
 ## Remote launch

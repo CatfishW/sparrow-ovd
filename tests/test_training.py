@@ -336,8 +336,143 @@ def test_checkpoint_sidecar_is_written_inside_save_path_before_interruption(
 
 
 def test_yoloe_provenance_trainer_is_importable_by_ddp_worker() -> None:
-    from sparrow_ovd.trainers import TRAINERS
+    from sparrow_ovd.trainers import TRAINERS, SparrowYOLOETrainerFromScratch
 
     trainer = TRAINERS["YOLOETrainerFromScratch"]
+    assert trainer is SparrowYOLOETrainerFromScratch
     module = importlib.import_module(trainer.__module__)
     assert getattr(module, trainer.__name__) is trainer
+
+
+def test_yoloe_from_scratch_uses_hash_bound_grounding_builder(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sparrow_ovd.trainers as trainer_module
+
+    trainer = object.__new__(trainer_module.SparrowYOLOETrainerFromScratch)
+    trainer.model = None
+    trainer.args = types.SimpleNamespace(batch=8)
+    trainer.data = {"nc": 1_203}
+    trainer.training_data = {"objects": {"names": {0: "object"}}}
+    embedded: list[tuple[list[object], int]] = []
+    trainer.set_text_embeddings = lambda datasets, batch: embedded.append((datasets, batch))
+
+    monkeypatch.setattr(
+        trainer_module,
+        "build_yolo_dataset",
+        lambda _args, source, _batch, _data, **_kwargs: ("yolo", source),
+    )
+    monkeypatch.setattr(
+        trainer_module,
+        "_build_sparrow_grounding",
+        lambda _args, images, annotations, _batch, **_kwargs: (
+            "grounding",
+            images,
+            annotations,
+        ),
+    )
+    monkeypatch.setattr(trainer_module, "YOLOConcatDataset", lambda datasets: datasets)
+
+    datasets = trainer.build_dataset(
+        [
+            "objects",
+            {"img_path": "gqa/images", "json_file": "gqa/annotations.json"},
+        ],
+        batch=8,
+    )
+    assert datasets == [
+        ("yolo", "objects"),
+        ("grounding", "gqa/images", "gqa/annotations.json"),
+    ]
+    assert embedded == [(datasets, 8)]
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected_hash", "expected_count", "upstream_count"),
+    [
+        (
+            "final_mixed_train_no_coco.json",
+            "3097d08cdbe7469bdc07a7d71bfe4cc8ec230d7b5488c3609d93acdfb3a8a3a2",
+            3_681_344,
+            3_681_235,
+        ),
+        (
+            "final_flickr_separateGT_train.json",
+            "00805253492afd77c066b7132612f8c5fb6a4d0f8bff6d593cbfec23e1aac173",
+            640_704,
+            640_704,
+        ),
+    ],
+)
+def test_grounding_dataset_binds_corrected_counts_to_official_hashes(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    expected_hash: str,
+    expected_count: int,
+    upstream_count: int,
+) -> None:
+    from ultralytics.data import GroundingDataset
+
+    from sparrow_ovd.trainers import SparrowGroundingDataset
+
+    class Boxes:
+        shape = (expected_count, 4)
+
+    labels = [{"bboxes": Boxes()}]
+    annotation = tmp_path / filename
+    annotation.write_text("reviewed fixture", encoding="utf-8")
+    dataset = SparrowGroundingDataset.__new__(SparrowGroundingDataset)
+    dataset.json_file = str(annotation)
+    monkeypatch.setattr("sparrow_ovd.trainers.sha256_file", lambda _path: expected_hash)
+    dataset.verify_labels(labels)
+
+    if expected_count != upstream_count:
+        upstream = GroundingDataset.__new__(GroundingDataset)
+        upstream.json_file = str(annotation)
+        with pytest.raises(AssertionError, match=str(upstream_count)):
+            upstream.verify_labels(labels)
+
+
+@pytest.mark.parametrize(
+    ("filename", "expected_hash", "expected_count"),
+    [
+        (
+            "final_mixed_train_no_coco.json",
+            "3097d08cdbe7469bdc07a7d71bfe4cc8ec230d7b5488c3609d93acdfb3a8a3a2",
+            3_681_344,
+        ),
+        (
+            "final_flickr_separateGT_train.json",
+            "00805253492afd77c066b7132612f8c5fb6a4d0f8bff6d593cbfec23e1aac173",
+            640_704,
+        ),
+    ],
+)
+def test_grounding_dataset_rejects_wrong_hash_or_count(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    filename: str,
+    expected_hash: str,
+    expected_count: int,
+) -> None:
+    from sparrow_ovd.trainers import SparrowGroundingDataset
+
+    class CorrectBoxes:
+        shape = (expected_count, 4)
+
+    class WrongBoxes:
+        shape = (expected_count - 1, 4)
+
+    annotation = tmp_path / filename
+    annotation.write_text("wrong fixture", encoding="utf-8")
+    dataset = SparrowGroundingDataset.__new__(SparrowGroundingDataset)
+    dataset.json_file = str(annotation)
+
+    monkeypatch.setattr("sparrow_ovd.trainers.sha256_file", lambda _path: "0" * 64)
+    with pytest.raises(AssertionError, match="SHA-256"):
+        dataset.verify_labels([{"bboxes": CorrectBoxes()}])
+
+    monkeypatch.setattr("sparrow_ovd.trainers.sha256_file", lambda _path: expected_hash)
+    with pytest.raises(AssertionError, match=f"expected {expected_count}"):
+        dataset.verify_labels([{"bboxes": WrongBoxes()}])

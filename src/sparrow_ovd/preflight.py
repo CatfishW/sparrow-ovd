@@ -357,16 +357,29 @@ def _check_dataset_paths(requirements: dict[str, Any]) -> list[Check]:
                 )
                 continue
         if item.get("sample_yolo_label"):
-            sample = next(
-                (candidate for candidate in path.glob("**/*.txt") if candidate.is_file()), None
-            )
+            # Prepared detection datasets intentionally include empty label files for
+            # background-only images. Scan to the first non-empty label instead of
+            # making filesystem ordering decide whether strict preflight passes.
+            line: str | None = None
             try:
-                line = next(
-                    line for line in sample.read_text(encoding="utf-8").splitlines() if line.strip()
-                )
+                for candidate in path.glob("**/*.txt"):
+                    if not candidate.is_file():
+                        continue
+                    line = next(
+                        (
+                            item
+                            for item in candidate.read_text(encoding="utf-8").splitlines()
+                            if item.strip()
+                        ),
+                        None,
+                    )
+                    if line is not None:
+                        break
+                if line is None:
+                    raise StopIteration
                 values = [float(value) for value in line.split()]
                 valid_label = len(values) >= 5 and all(value >= 0 for value in values)
-            except (AttributeError, OSError, StopIteration, ValueError):
+            except (OSError, StopIteration, ValueError):
                 valid_label = False
             if not valid_label:
                 checks.append(Check("dataset:" + label, "fail", "no parseable YOLO label found"))

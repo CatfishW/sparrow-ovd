@@ -1,0 +1,160 @@
+name: sparrow-yoloe26n-text-raw-public-approx-1gpu-full-v1
+family: yoloe
+model:
+  architecture: yoloe-26n.yaml
+  weights: ${SPARROW_OBJECTS365_WEIGHTS}
+  weights_required: true
+  provenance_required: true
+  required_producer_experiment: yolo26n-objects365v1-public-approx-1gpu-full
+  required_producer_config: 01_yolo26n_objects365_1gpu_full.yaml
+  required_producer_completed: true
+  required_training_data: [Objects365-v1-raw]
+  required_excluded_data: [COCO, LVIS]
+  trainer: YOLOETrainerFromScratch
+data: ../datasets/yoloe_public_detection.yaml
+train:
+  epochs: 30
+  imgsz: 640
+  batch: 8
+  nbs: 256
+  workers: 8
+  device: "1"
+  optimizer: MuSGD
+  lr0: 0.00125
+  lrf: 0.5
+  momentum: 0.9
+  weight_decay: 0.0007
+  patience: 0
+  close_mosaic: 2
+  mosaic: 1.0
+  mixup: 0.05
+  copy_paste: 0.15
+  scale: 0.9
+  fliplr: 0.5
+  degrees: 0.0
+  shear: 0.0
+  translate: 0.1
+  hsv_h: 0.02
+  hsv_s: 0.7
+  hsv_v: 0.4
+  bgr: 0.0
+  amp: true
+  cache: false
+  project: ${SPARROW_RUN_ROOT:-runs/train}
+requirements:
+  ultralytics_version: 8.4.95
+  min_gpus: 1
+  min_free_gpu_memory_gb: 20
+  min_free_disk_gb: 120
+  run_root: ${SPARROW_RUN_ROOT:-runs/train}
+  forbid_auto_download: true
+  required_modules: [clip]
+  required_files:
+    - label: MobileCLIP2-B TorchScript encoder
+      path: ${SPARROW_MOBILECLIP2_WEIGHTS}
+      filename: mobileclip2_b.ts
+      sha256: 35d7f213e4d75f38514e4656ad3cb91158bd33e3805d8ac349f23b186f66982f
+  dataset_paths:
+    - label: Objects365-v1 train images
+      path: ${SPARROW_DATA_ROOT}/Objects365-v1/images/train
+      kind: dir
+      min_entries: 580000
+      max_entries: 650000
+      glob: "**/*"
+    - label: Objects365-v1 train labels
+      path: ${SPARROW_DATA_ROOT}/Objects365-v1/labels/train
+      kind: dir
+      min_entries: 550000
+      max_entries: 650000
+      glob: "**/*.txt"
+      sample_yolo_label: true
+    - label: Flickr30k images
+      path: ${SPARROW_DATA_ROOT}/flickr30k/full_images
+      kind: dir
+      min_entries: 30000
+      glob: "**/*"
+    - label: Flickr30k grounding annotations
+      path: ${SPARROW_DATA_ROOT}/flickr30k/annotations/final_flickr_separateGT_train.json
+      kind: file
+      min_bytes: 1000000
+    - label: GQA images
+      path: ${SPARROW_DATA_ROOT}/gqa/images
+      kind: dir
+      min_entries: 100000
+      glob: "**/*"
+    - label: GQA no-COCO annotations
+      path: ${SPARROW_DATA_ROOT}/gqa/annotations/final_mixed_train_no_coco.json
+      kind: file
+      min_bytes: 1000000
+    - label: LVIS v1 YOLO labels
+      path: ${SPARROW_DATA_ROOT}/lvis/labels
+      kind: dir
+      min_entries: 19000
+      glob: "**/*.txt"
+      sample_yolo_label: true
+    - label: LVIS validation index
+      path: ${SPARROW_DATA_ROOT}/lvis/val.txt
+      kind: file
+      min_lines: 19000
+      verify_index_targets: ${SPARROW_DATA_ROOT}/lvis
+      verify_yolo_labels: true
+    - label: LVIS minival index
+      path: ${SPARROW_DATA_ROOT}/lvis/minival.txt
+      kind: file
+      min_lines: 4700
+      verify_index_targets: ${SPARROW_DATA_ROOT}/lvis
+      verify_yolo_labels: true
+  dataset_manifests:
+    - label: Objects365-v1
+      path: ${SPARROW_DATA_ROOT}/manifests/objects365-v1.json
+      required:
+        dataset_id: Objects365
+        version: v1
+        preparation.annotation_format: coco-to-yolo
+      count_ranges:
+        counts.train_images: [580000, 650000]
+      required_artifact_roles: [train_annotations, val_annotations]
+      artifact_bindings:
+        train_annotations: ${SPARROW_DATA_ROOT}/Objects365-v1/annotations/train.json
+        val_annotations: ${SPARROW_DATA_ROOT}/Objects365-v1/annotations/val.json
+    - label: Flickr30k raw-public
+      path: ${SPARROW_DATA_ROOT}/manifests/flickr30k-raw-public.json
+      required:
+        dataset_id: Flickr30k
+        refinement: raw-public
+      required_artifact_roles: [train_annotations]
+      artifact_bindings:
+        train_annotations: ${SPARROW_DATA_ROOT}/flickr30k/annotations/final_flickr_separateGT_train.json
+    - label: GQA raw-public no-COCO
+      path: ${SPARROW_DATA_ROOT}/manifests/gqa-raw-public-no-coco.json
+      required:
+        dataset_id: GQA
+        refinement: raw-public
+        coco_images_excluded: true
+      required_artifact_roles: [train_annotations]
+      artifact_bindings:
+        train_annotations: ${SPARROW_DATA_ROOT}/gqa/annotations/final_mixed_train_no_coco.json
+    - label: LVIS-v1 validation
+      path: ${SPARROW_DATA_ROOT}/manifests/lvis-v1.json
+      required:
+        dataset_id: LVIS
+        version: v1
+      required_artifact_roles: [val_annotations, val_index, minival_index]
+      artifact_bindings:
+        val_annotations: ${SPARROW_DATA_ROOT}/lvis/annotations/lvis_v1_val.json
+        val_index: ${SPARROW_DATA_ROOT}/lvis/val.txt
+        minival_index: ${SPARROW_DATA_ROOT}/lvis/minival.txt
+provenance:
+  training_data: [Objects365-v1-raw, GQA-no-COCO-raw, Flickr30k-raw]
+  excluded_data: [COCO, LVIS]
+  implementation:
+    status: raw-public-package-approximation
+    annotation_refinement: absent
+    package: ultralytics==8.4.95
+    scale: nano
+    compute_note: full-data schedule on one co-resident GPU; batch 8 preserves headroom
+    optimizer: MuSGD
+    actual_muon_weight: 0.2
+    actual_sgd_weight: 1.0
+    published_s_scale_muon_weight: 0.5
+    published_s_scale_sgd_weight: 0.5

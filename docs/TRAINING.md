@@ -18,6 +18,12 @@ The actual and published optimizer coefficients plus refinement status are embed
 the resolved config, run manifest, and checkpoint sidecars. Results from these configs
 must be labeled as ablations, not official YOLOE-26 reproduction numbers.
 
+The pinned package's public GQA instance-count constant predates the reviewed GLIP
+artifact. SPARROW therefore uses a custom `GroundingDataset` only for the two configured
+grounding files. It accepts 3,681,344 GQA boxes and 640,704 Flickr30k boxes only when
+the complete annotation SHA-256 matches the manifest-bound official artifact; a renamed,
+modified, or differently filtered file fails rather than bypassing upstream verification.
+
 Stage 1 uses a physical batch of 64 and `nbs=128` for 150 Objects365-v1 epochs;
 early stopping is disabled so an incomplete producer cannot initialize Stage 2.
 Stage 2 uses batch 64, `nbs=256`, 30 epochs, MuSGD, `lr0=1.25e-3`,
@@ -155,3 +161,33 @@ CLI overrides are allowlisted hyperparameters only. Data, model, weights,
 Every accepted result must retain `resolved-config.yaml`, `resolved-data.yaml`,
 `data-evidence.json`, `run-manifest.json`, checkpoint sidecars, raw predictions,
 the prompt bank, official evaluator output, and a hardware trace.
+
+## One-GPU nano full-data profile
+
+The cost-reduced remote profile keeps the complete 150-epoch detector stage and
+30-epoch text-prompt stage while changing only the compound model scale and physical
+batch size:
+
+```bash
+sparrow preflight configs/train/01_yolo26n_objects365_1gpu_full.yaml --strict
+sparrow train configs/train/01_yolo26n_objects365_1gpu_full.yaml --strict
+
+export SPARROW_OBJECTS365_WEIGHTS=/absolute/runs/train/\
+yolo26n-objects365v1-public-approx-1gpu-full/weights/best.pt
+sparrow preflight configs/train/02_yoloe26n_text_1gpu_full.yaml --strict
+sparrow train configs/train/02_yoloe26n_text_1gpu_full.yaml --strict
+```
+
+Both stages use GPU 1, AMP, batch 8, and the original nominal batch size (`nbs`) for
+gradient accumulation. Nano is approximately 2.57M parameters/6.1 GFLOPs for Stage 1
+and 5.06M parameters/7.3 GFLOPs for Stage 2. This reduces per-image compute by roughly
+three quarters versus Small, but it does not turn more than 100 million configured
+image exposures into a short run.
+
+The exact Objects365-v1 media and raw annotation distribution used by this recipe is
+registration-gated. Objects365 directs users to its academic-use portal and the
+OpenDataLab CLI requires an authenticated account. Configure credentials on the
+training host with `openxlab login`, then download `OpenDataLab/Objects365_v1` below
+`SPARROW_DATA_ROOT`. The anonymously downloadable Objects365-v2 archive has 1.74M
+training images and is deliberately rejected by the v1 count gates; it is not a silent
+protocol-equivalent substitute.
