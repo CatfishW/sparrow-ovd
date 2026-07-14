@@ -1,0 +1,11 @@
+train:
+  yolo_data:
+    - objects365v1_local.yaml
+  grounding_data:
+    - img_path: ${SPARROW_DATA_ROOT}/flickr30k/full_images
+      json_file: ${SPARROW_DATA_ROOT}/flickr30k/annotations/final_flickr_separateGT_train.json
+    - img_path: ${SPARROW_DATA_ROOT}/gqa/images
+      json_file: ${SPARROW_DATA_ROOT}/gqa/annotations/final_mixed_train_no_coco.json
+val:
+  yolo_data:
+    - lvis_v1_local.yaml

@@ -1,0 +1,1534 @@
+schema_version: 1
+catalog:
+  name: sparrow-ovd-comparison-protocols
+  revision: 1
+  description: >-
+    Protocol-level comparison registry. Entries describe evaluation contracts, not
+    claims that SPARROW implements or has trained every task.
+
+aliases:
+  Grounding-DINO: Grounding-DINO-1.5
+  YOLO26: YOLOE-26
+  YOLOE26: YOLOE-26
+
+protocols:
+  # Grounding DINO 1.5: zero-shot COCO/LVIS.
+  - id: gdino15-coco-val2017-box-zero-shot
+    title: Grounding DINO 1.5 COCO val2017 zero-shot boxes
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: COCO
+      version: "2017"
+      split: val2017
+      annotation_format: COCO instances JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: COCOeval
+      inference_path: model_native
+      image_size: model_specific_record_required
+      max_detections: 100
+      category_handling: preserve official category ids and prompt order
+      metrics: &coco_box_metrics
+        - name: box_ap
+          unit: percent
+          primary: true
+          description: COCO AP at IoU 0.50:0.95
+      notes:
+        - Keep model resolution and text-encoder caching policy in the run manifest.
+    support: &gdino_public_protocol_private_reference
+      evaluator: external
+      capability: prediction_only
+      protocol_reproducibility: reproducible
+      reference_reproducibility: partial
+      limitations:
+        - Official COCO/LVIS evaluators are external to this registry.
+        - Grounding DINO 1.5 Pro weights and Grounding-20M are hosted/private, so the published reference is not independently trainable.
+    sources:
+      - &gdino15_paper
+        kind: paper
+        url: https://arxiv.org/abs/2405.10300
+        locator: Table 1 and Section 3.1
+      - &gdino15_api
+        kind: official_repository
+        url: https://github.com/IDEA-Research/Grounding-DINO-1.5-API
+        locator: Zero-Shot Transfer Results of Grounding DINO 1.5 and 1.6 Pro
+
+  - id: gdino15-lvis-v1-minival-box-zero-shot-fixed-ap
+    title: Grounding DINO 1.5 LVIS v1 minival zero-shot Fixed AP boxes
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: model_native
+      image_size: model_specific_record_required
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: &lvis_box_metrics
+        - name: box_ap
+          unit: percent
+          primary: true
+          description: LVIS Fixed AP at IoU 0.50:0.95
+        - name: box_ap_rare
+          unit: percent
+          primary: true
+        - name: box_ap_common
+          unit: percent
+          primary: false
+        - name: box_ap_frequent
+          unit: percent
+          primary: false
+      notes:
+        - Do not mix standard per-image-capped LVIS AP with Fixed AP.
+    support: *gdino_public_protocol_private_reference
+    sources: [*gdino15_paper, *gdino15_api]
+
+  - id: gdino15-lvis-v1-val-box-zero-shot-fixed-ap
+    title: Grounding DINO 1.5 LVIS v1 val zero-shot Fixed AP boxes
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: val
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: model_native
+      image_size: model_specific_record_required
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - LVIS val and minival are separate protocols and must not share predictions.
+        - Do not mix standard per-image-capped LVIS AP with Fixed AP.
+    support: *gdino_public_protocol_private_reference
+    sources: [*gdino15_paper, *gdino15_api]
+
+  # Grounding DINO 1.5: full LVIS fine-tuning.
+  - id: gdino15-lvis-v1-minival-box-full-finetune-fixed-ap
+    title: Grounding DINO 1.5 LVIS v1 minival full fine-tuning Fixed AP boxes
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: full_model_finetune
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: model_native
+      image_size: model_specific_record_required
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - This is full-category fine-tuning; LVIS-base-only rows marked with a dagger in the paper are a different protocol.
+    support: &gdino_finetune_partial
+      evaluator: external
+      capability: prediction_only
+      protocol_reproducibility: partial
+      reference_reproducibility: unreproducible
+      limitations:
+        - The paper reports aggregate results but does not release the complete fine-tuning recipe, checkpoint, or training data.
+        - Official LVIS Fixed AP tooling is external to this registry.
+    sources: [*gdino15_paper, *gdino15_api]
+
+  - id: gdino15-lvis-v1-val-box-full-finetune-fixed-ap
+    title: Grounding DINO 1.5 LVIS v1 val full fine-tuning Fixed AP boxes
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: val
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: full_model_finetune
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: model_native
+      image_size: model_specific_record_required
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - This is full-category fine-tuning; LVIS-base-only rows marked with a dagger in the paper are a different protocol.
+    support: *gdino_finetune_partial
+    sources: [*gdino15_paper, *gdino15_api]
+
+  # Grounding DINO 1.5: exact ODinW suite membership from GLIP.
+  - id: gdino15-odinw35-box-zero-shot
+    title: Grounding DINO 1.5 ODinW35 zero-shot box AP mean
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: ODinW35
+      version: GLIP official _all.json
+      split: component_config_defined_eval_split
+      annotation_format: COCO detection JSON
+      notes:
+        - The directory contains an additional plantdoc_100x100 config, but the official 35-entry manifest selects plantdoc_416x416.
+    evaluation:
+      regime: zero_shot
+      prompt: component_caption_prompt_with_gdino15_manual_edits
+      prediction: bbox
+      evaluator: per-component COCOeval followed by unweighted dataset mean
+      inference_path: model_native
+      category_handling: preserve component category order, remove background, and apply each GLIP CAPTION_PROMPT
+      metrics: &odinw_metrics
+        - name: box_ap
+          unit: percent
+          primary: false
+          description: Per-component COCO box AP at IoU 0.50:0.95
+        - name: box_ap_avg
+          unit: percent
+          primary: true
+          description: Unweighted arithmetic mean of component box AP
+      aggregation:
+        method: arithmetic_mean
+        input_metric: box_ap
+        output_metric: box_ap_avg
+        require_complete: true
+        components: &odinw35_components
+          - AerialMaritimeDrone_large
+          - AerialMaritimeDrone_tiled
+          - AmericanSignLanguageLetters_American_Sign_Language_Letters.v1-v1.coco
+          - Aquarium_Aquarium_Combined.v2-raw-1024.coco
+          - BCCD_BCCD.v3-raw.coco
+          - ChessPieces_Chess_Pieces.v23-raw.coco
+          - CottontailRabbits
+          - DroneControl_Drone_Control.v3-raw.coco
+          - EgoHands_generic
+          - EgoHands_specific
+          - HardHatWorkers_raw
+          - MaskWearing_raw
+          - MountainDewCommercial
+          - NorthAmericaMushrooms_North_American_Mushrooms.v1-416x416.coco
+          - OxfordPets_by-breed
+          - OxfordPets_by-species
+          - PKLot_640
+          - Packages_Raw
+          - PascalVOC
+          - Raccoon_Raccoon.v2-raw.coco
+          - ShellfishOpenImages_raw
+          - ThermalCheetah
+          - UnoCards_raw
+          - VehiclesOpenImages_416x416
+          - WildfireSmoke
+          - boggleBoards_416x416AutoOrient_export_
+          - brackishUnderwater_960x540
+          - dice_mediumColor_export
+          - openPoetryVision_512x512
+          - pistols_export
+          - plantdoc_416x416
+          - pothole
+          - selfdrivingCar_fixedLarge_export_
+          - thermalDogsAndPeople
+          - websiteScreenshots
+      notes:
+        - Never report an average from fewer than all 35 components.
+        - Grounding DINO 1.5 manually refined poor category names at test time, but the mapping is unpublished.
+    support: &gdino_odinw_partial
+      evaluator: external
+      capability: prediction_only
+      protocol_reproducibility: partial
+      reference_reproducibility: unreproducible
+      limitations:
+        - GLIP publishes the component configs and evaluator contract.
+        - Grounding DINO 1.5 does not publish its manual category-name refinements, so its exact AP cannot be reproduced from public artifacts.
+        - Grounding DINO 1.5 Pro weights are hosted rather than released.
+    sources:
+      - *gdino15_paper
+      - *gdino15_api
+      - &glip_odinw
+        kind: official_repository
+        url: https://github.com/microsoft/GLIP
+        locator: configs/odinw_35/_all.json and configs/odinw_13
+
+  - id: gdino15-odinw13-box-zero-shot
+    title: Grounding DINO 1.5 ODinW13 zero-shot box AP mean
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: ODinW13
+      version: GLIP official configs/odinw_13
+      split: component_config_defined_eval_split
+      annotation_format: COCO detection JSON
+    evaluation:
+      regime: zero_shot
+      prompt: component_caption_prompt_with_gdino15_manual_edits
+      prediction: bbox
+      evaluator: per-component COCOeval followed by unweighted dataset mean
+      inference_path: model_native
+      category_handling: preserve component category order, remove background, and apply each GLIP CAPTION_PROMPT
+      metrics: *odinw_metrics
+      aggregation:
+        method: arithmetic_mean
+        input_metric: box_ap
+        output_metric: box_ap_avg
+        require_complete: true
+        components: &odinw13_components
+          - PascalVOC
+          - AerialMaritimeDrone_large
+          - Aquarium_Aquarium_Combined.v2-raw-1024.coco
+          - CottontailRabbits
+          - EgoHands_generic
+          - NorthAmericaMushrooms_North_American_Mushrooms.v1-416x416.coco
+          - Packages_Raw
+          - Raccoon_Raccoon.v2-raw.coco
+          - ShellfishOpenImages_raw
+          - VehiclesOpenImages_416x416
+          - pistols_export
+          - pothole
+          - thermalDogsAndPeople
+      notes:
+        - Never report an average from fewer than all 13 components.
+        - Raccoon is the paper display name; Raccoon_Raccoon.v2-raw.coco is the canonical config id.
+        - Grounding DINO 1.5 manually refined poor category names at test time, but the mapping is unpublished.
+    support: *gdino_odinw_partial
+    sources: [*gdino15_paper, *gdino15_api, *glip_odinw]
+
+  - id: gdino15-odinw35-box-full-finetune
+    title: Grounding DINO 1.5 ODinW35 full-model fine-tuning box AP mean
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: ODinW35
+      version: GLIP official _all.json
+      split: component_config_defined_eval_split
+      annotation_format: COCO detection JSON
+    evaluation:
+      regime: full_model_finetune_per_component
+      prompt: component_caption_prompt
+      prediction: bbox
+      evaluator: per-component COCOeval followed by unweighted dataset mean
+      inference_path: model_native
+      category_handling: preserve component category order, background removal, and caption prompts
+      metrics: *odinw_metrics
+      aggregation:
+        method: arithmetic_mean
+        input_metric: box_ap
+        output_metric: box_ap_avg
+        require_complete: true
+        components: *odinw35_components
+      notes:
+        - Train and evaluate each downstream dataset under the source protocol; do not pool annotations across components.
+        - Never report an average from fewer than all 35 components.
+    support: *gdino_finetune_partial
+    sources: [*gdino15_paper, *gdino15_api, *glip_odinw]
+
+  - id: gdino15-odinw13-box-full-finetune
+    title: Grounding DINO 1.5 ODinW13 full-model fine-tuning box AP mean
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: ODinW13
+      version: GLIP official configs/odinw_13
+      split: component_config_defined_eval_split
+      annotation_format: COCO detection JSON
+    evaluation:
+      regime: full_model_finetune_per_component
+      prompt: component_caption_prompt
+      prediction: bbox
+      evaluator: per-component COCOeval followed by unweighted dataset mean
+      inference_path: model_native
+      category_handling: preserve component category order, background removal, and caption prompts
+      metrics: *odinw_metrics
+      aggregation:
+        method: arithmetic_mean
+        input_metric: box_ap
+        output_metric: box_ap_avg
+        require_complete: true
+        components: *odinw13_components
+      notes:
+        - Train and evaluate each downstream dataset under the source protocol; do not pool annotations across components.
+        - Never report an average from fewer than all 13 components.
+    support: *gdino_finetune_partial
+    sources: [*gdino15_paper, *gdino15_api, *glip_odinw]
+
+  # Grounding DINO 1.5 API few-shot table. The source says ODinW but does not name
+  # ODinW13/35 or publish the split seeds, so these remain reference-only records.
+  - id: gdino15-odinw-unspecified-box-1-shot
+    title: Grounding DINO 1.5 ODinW 1-shot full-model transfer (source underspecified)
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: ODinW-unspecified
+      version: source_does_not_state_13_or_35
+      split: three_random_train_validation_splits
+      annotation_format: COCO detection JSON
+      notes:
+        - The All value matches the reported ODinW13 full-data result, but treating the few-shot table as ODinW13 would be an inference.
+    evaluation:
+      regime: few_shot_full_model
+      prompt: source_not_fully_specified
+      prediction: bbox
+      evaluator: source_not_fully_specified
+      inference_path: model_native
+      shot_count: 1
+      repeat_count: 3
+      seed_values: null
+      metrics: &odinw_fewshot_metrics
+        - name: box_ap_avg
+          unit: percent
+          primary: true
+          description: Mean and standard deviation across three source-defined splits
+      notes:
+        - Do not substitute GLIP seeds 3, 30, and 300 and call the result an exact Grounding DINO 1.5 reproduction.
+    support: &gdino_fewshot_unreproducible
+      evaluator: not_implemented
+      capability: not_implemented
+      protocol_reproducibility: unreproducible
+      reference_reproducibility: unreproducible
+      limitations:
+        - The API table does not identify ODinW13 versus ODinW35, publish its train/validation splits, or list its three random seeds.
+        - The fine-tuning implementation and checkpoint are not public.
+    sources: [*gdino15_api, *glip_odinw]
+
+  - id: gdino15-odinw-unspecified-box-3-shot
+    title: Grounding DINO 1.5 ODinW 3-shot full-model transfer (source underspecified)
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: ODinW-unspecified
+      version: source_does_not_state_13_or_35
+      split: three_random_train_validation_splits
+      annotation_format: COCO detection JSON
+    evaluation:
+      regime: few_shot_full_model
+      prompt: source_not_fully_specified
+      prediction: bbox
+      evaluator: source_not_fully_specified
+      inference_path: model_native
+      shot_count: 3
+      repeat_count: 3
+      seed_values: null
+      metrics: *odinw_fewshot_metrics
+      notes:
+        - Do not substitute GLIP seeds 3, 30, and 300 and call the result an exact Grounding DINO 1.5 reproduction.
+    support: *gdino_fewshot_unreproducible
+    sources: [*gdino15_api, *glip_odinw]
+
+  - id: gdino15-odinw-unspecified-box-5-shot
+    title: Grounding DINO 1.5 ODinW 5-shot full-model transfer (source underspecified)
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: ODinW-unspecified
+      version: source_does_not_state_13_or_35
+      split: three_random_train_validation_splits
+      annotation_format: COCO detection JSON
+    evaluation:
+      regime: few_shot_full_model
+      prompt: source_not_fully_specified
+      prediction: bbox
+      evaluator: source_not_fully_specified
+      inference_path: model_native
+      shot_count: 5
+      repeat_count: 3
+      seed_values: null
+      metrics: *odinw_fewshot_metrics
+      notes:
+        - Do not substitute GLIP seeds 3, 30, and 300 and call the result an exact Grounding DINO 1.5 reproduction.
+    support: *gdino_fewshot_unreproducible
+    sources: [*gdino15_api, *glip_odinw]
+
+  - id: gdino15-odinw-unspecified-box-10-shot
+    title: Grounding DINO 1.5 ODinW 10-shot full-model transfer (source underspecified)
+    compared_by: [Grounding-DINO-1.5]
+    task: object_detection
+    dataset:
+      name: ODinW-unspecified
+      version: source_does_not_state_13_or_35
+      split: three_random_train_validation_splits
+      annotation_format: COCO detection JSON
+    evaluation:
+      regime: few_shot_full_model
+      prompt: source_not_fully_specified
+      prediction: bbox
+      evaluator: source_not_fully_specified
+      inference_path: model_native
+      shot_count: 10
+      repeat_count: 3
+      seed_values: null
+      metrics: *odinw_fewshot_metrics
+      notes:
+        - Do not substitute GLIP seeds 3, 30, and 300 and call the result an exact Grounding DINO 1.5 reproduction.
+    support: *gdino_fewshot_unreproducible
+    sources: [*gdino15_api, *glip_odinw]
+
+  # DINO-X Pro: zero-shot detection and segmentation.
+  - id: dinox-pro-coco-val2017-box-zero-shot
+    title: DINO-X Pro COCO val2017 zero-shot boxes
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: COCO
+      version: "2017"
+      split: val2017
+      annotation_format: COCO instances JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: COCOeval
+      inference_path: hosted_model_native
+      image_size: source_not_specified_for_pro
+      max_detections: 100
+      category_handling: preserve official category ids and prompt order
+      metrics: *coco_box_metrics
+      notes:
+        - DINO-X Pro and DINO-X Edge results are different records; do not attach Edge throughput to this Pro result.
+    support: &dinox_hosted_detection
+      evaluator: external
+      capability: hosted_api_only
+      protocol_reproducibility: reproducible
+      reference_reproducibility: unreproducible
+      limitations:
+        - Public COCO/LVIS evaluation is possible for independently generated predictions.
+        - DINO-X Pro is a hosted API without released training weights, and Grounding-100M is private, so the paper result is not independently reproducible.
+    sources:
+      - &dinox_paper
+        kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 1 and Section 4.1.1
+      - &dinox_api
+        kind: official_repository
+        url: https://github.com/IDEA-Research/DINO-X-API
+        locator: Zero-Shot Performance on Object Detection Benchmarks
+
+  - id: dinox-pro-lvis-v1-minival-box-zero-shot-fixed-ap
+    title: DINO-X Pro LVIS v1 minival zero-shot Fixed AP boxes
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: hosted_model_native
+      image_size: source_not_specified_for_pro
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - The arXiv paper table reports 59.8 box AP while the current API README table reports 59.7; result ledgers must name the source revision.
+        - Do not mix Fixed AP with standard LVIS AP.
+    support: *dinox_hosted_detection
+    sources: [*dinox_paper, *dinox_api]
+
+  - id: dinox-pro-lvis-v1-val-box-zero-shot-fixed-ap
+    title: DINO-X Pro LVIS v1 val zero-shot Fixed AP boxes
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: val
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: hosted_model_native
+      image_size: source_not_specified_for_pro
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - LVIS val and minival are distinct prediction sets.
+        - Do not mix Fixed AP with standard LVIS AP.
+    support: *dinox_hosted_detection
+    sources: [*dinox_paper, *dinox_api]
+
+  - id: dinox-pro-coco-val2017-mask-zero-shot
+    title: DINO-X Pro COCO val2017 zero-shot instance masks
+    compared_by: [DINO-X]
+    task: instance_segmentation
+    dataset:
+      name: COCO
+      version: "2017"
+      split: val2017
+      annotation_format: COCO instances JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: mask
+      evaluator: COCOeval segm
+      inference_path: integrated_mask_head
+      image_size: source_not_specified_for_pro
+      max_detections: 100
+      category_handling: preserve official category ids and prompt order
+      metrics: &coco_mask_metrics
+        - name: mask_ap
+          unit: percent
+          primary: true
+          description: COCO mask AP at IoU 0.50:0.95
+      notes:
+        - This is the integrated DINO-X mask head, not DINO-X plus SAM or Grounded SAM.
+    support: &dinox_hosted_mask
+      evaluator: external
+      capability: hosted_api_only
+      protocol_reproducibility: reproducible
+      reference_reproducibility: unreproducible
+      limitations:
+        - Public annotations and official evaluators can score predictions, but this registry does not implement the mask evaluator.
+        - DINO-X Pro weights are not released; the hosted API cannot reproduce training from Grounding-100M.
+    sources:
+      - *dinox_paper
+      - kind: official_repository
+        url: https://github.com/IDEA-Research/DINO-X-API
+        locator: Zero-Shot Performance on Generic Segmentation Benchmarks
+
+  - id: dinox-pro-lvis-v1-minival-mask-zero-shot
+    title: DINO-X Pro LVIS v1 minival zero-shot instance masks
+    compared_by: [DINO-X]
+    task: instance_segmentation
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: mask
+      evaluator: LVIS mask AP
+      inference_path: integrated_mask_head
+      image_size: source_not_specified_for_pro
+      category_handling: preserve all 1203 category ids and frequency groups
+      metrics: &lvis_mask_metrics
+        - name: mask_ap
+          unit: percent
+          primary: true
+          description: LVIS mask AP at IoU 0.50:0.95
+        - name: mask_ap_rare
+          unit: percent
+          primary: true
+        - name: mask_ap_common
+          unit: percent
+          primary: false
+        - name: mask_ap_frequent
+          unit: percent
+          primary: false
+      notes:
+        - This is the integrated DINO-X mask head, not a detector plus SAM pipeline.
+    support: *dinox_hosted_mask
+    sources: [*dinox_paper, *dinox_api]
+
+  - id: dinox-pro-lvis-v1-val-mask-zero-shot
+    title: DINO-X Pro LVIS v1 val zero-shot instance masks
+    compared_by: [DINO-X]
+    task: instance_segmentation
+    dataset:
+      name: LVIS
+      version: v1
+      split: val
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: mask
+      evaluator: LVIS mask AP
+      inference_path: integrated_mask_head
+      image_size: source_not_specified_for_pro
+      category_handling: preserve all 1203 category ids and frequency groups
+      metrics: *lvis_mask_metrics
+      notes:
+        - This is the integrated DINO-X mask head, not a detector plus SAM pipeline.
+    support: *dinox_hosted_mask
+    sources: [*dinox_paper, *dinox_api]
+
+  - id: dinox-pro-sginw25-mask-zero-shot
+    title: DINO-X Pro SGinW25 zero-shot mask AP mean
+    compared_by: [DINO-X]
+    task: instance_segmentation
+    dataset:
+      name: SGinW25
+      version: CVinW 2023
+      split: valid_per_component
+      annotation_format: COCO instance segmentation JSON
+      notes:
+        - The public toolkit also uses the spelling SegInW.
+    evaluation:
+      regime: zero_shot
+      prompt: per_component_category_names
+      prediction: mask
+      evaluator: per-component COCOeval segm followed by unweighted dataset mean
+      inference_path: integrated_mask_head
+      category_handling: preserve each component annotation category order
+      metrics: &sginw_metrics
+        - name: mask_ap
+          unit: percent
+          primary: false
+          description: Per-component mask AP at IoU 0.50:0.95 with maxDets 100
+        - name: mask_ap_avg
+          unit: percent
+          primary: true
+          description: Unweighted arithmetic mean across 25 components
+      aggregation:
+        method: arithmetic_mean
+        input_metric: mask_ap
+        output_metric: mask_ap_avg
+        require_complete: true
+        components:
+          - Airplane-Parts
+          - Bottles
+          - Brain-Tumor
+          - Chicken
+          - Cows
+          - Electric-Shaver
+          - Elephants
+          - Fruits
+          - Garbage
+          - Ginger-Garlic
+          - Hand
+          - Hand-Metal
+          - House-Parts
+          - HouseHold-Items
+          - Nutterfly-Squireel
+          - Phones
+          - Poles
+          - Puppies
+          - Rail
+          - Salmon-Fillet
+          - Strawberry
+          - Tablets
+          - Toolkits
+          - Trash
+          - Watermelon
+      notes:
+        - Never report the SGinW mean from a partial component set.
+        - The current DINO-X API README adds this benchmark beyond the original arXiv table.
+    support: &dinox_sginw_partial
+      evaluator: external
+      capability: hosted_api_only
+      protocol_reproducibility: reproducible
+      reference_reproducibility: unreproducible
+      limitations:
+        - The 25 public component datasets and evaluation scripts are external to this registry.
+        - DINO-X weights and raw per-component predictions for the reported 51.7 average are not released.
+    sources:
+      - *dinox_api
+      - &sginw_toolkit
+        kind: official_evaluator
+        url: https://github.com/SysCV/sam-hq/tree/main/seginw
+        locator: 25-component dataset layout and COCO mask AP evaluation scripts
+      - &sginw_challenge
+        kind: official_evaluator
+        url: https://eval.ai/web/challenges/challenge-page/1931/overview
+        locator: SGinW zero-shot phase
+
+  # DINO-X visual-prompt counting/detection.
+  - id: dinox-pro-fsc147-test-three-exemplar-counting
+    title: DINO-X Pro FSC147 test three-exemplar visual-prompt counting
+    compared_by: [DINO-X]
+    task: visual_prompt_counting
+    dataset:
+      name: FSC147
+      version: official
+      split: test
+      annotation_format: FSC147 points and exemplar boxes
+    evaluation:
+      regime: few_shot_in_context
+      prompt: three_visual_exemplar_boxes_per_image
+      prediction: count
+      evaluator: FSC147 counting evaluator
+      inference_path: visual_prompt_encoder
+      metrics: &counting_metrics
+        - name: mae
+          unit: count_error
+          primary: true
+          description: Mean absolute count error; lower is better
+        - name: rmse
+          unit: count_error
+          primary: true
+          description: Root mean square count error; lower is better
+      notes:
+        - FSC147 is a single-target counting protocol; do not compare its MAE to FSCD-LVIS AP.
+    support: &dinox_registry_only_partial
+      evaluator: external
+      capability: not_implemented
+      protocol_reproducibility: reproducible
+      reference_reproducibility: unreproducible
+      limitations:
+        - SPARROW currently records this evaluator contract but has no trained head or adapter for the task.
+        - The DINO-X checkpoint and paper evaluation predictions are not public.
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 2 and Section 4.1.1, visual-prompt based detection benchmarks
+
+  - id: dinox-pro-fscd-lvis-test-three-exemplar-box
+    title: DINO-X Pro FSCD-LVIS test three-exemplar visual-prompt detection
+    compared_by: [DINO-X]
+    task: visual_prompt_counting
+    dataset:
+      name: FSCD-LVIS
+      version: official
+      split: test
+      annotation_format: FSCD-LVIS boxes and exemplar boxes
+    evaluation:
+      regime: few_shot_in_context
+      prompt: three_visual_exemplar_boxes_per_image
+      prediction: bbox
+      evaluator: FSCD-LVIS AP evaluator
+      inference_path: visual_prompt_encoder
+      metrics: *coco_box_metrics
+      notes:
+        - FSCD-LVIS contains multi-target scenes and reports detection AP, unlike FSC147 count error.
+    support: *dinox_registry_only_partial
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 2 and Section 4.1.1, visual-prompt based detection benchmarks
+
+  # DINO-X body and hand keypoint heads. These are supervised transfer results, not
+  # zero-shot grounding results.
+  - id: dinox-pro-coco-val2017-human-pose
+    title: DINO-X Pro COCO val2017 supervised human pose
+    compared_by: [DINO-X]
+    task: human_pose
+    dataset:
+      name: COCO-Keypoints
+      version: "2017"
+      split: val2017
+      annotation_format: COCO person keypoints JSON
+    evaluation:
+      regime: supervised_keypoint_head
+      prompt: person_text_prompt
+      prediction: person_keypoints_17
+      evaluator: COCO OKS keypoint evaluator
+      inference_path: detector_then_keypoint_head
+      training_data: [COCO, CrowdHuman, Human-Art]
+      metrics: &human_pose_metrics
+        - name: oks_ap
+          unit: percent
+          primary: true
+        - name: oks_ap50
+          unit: percent
+          primary: true
+        - name: oks_ap75
+          unit: percent
+          primary: true
+      notes:
+        - The DINO-X paper labels the model PT and does not claim zero-shot pose estimation.
+    support: &dinox_pose_registry_only
+      evaluator: external
+      capability: not_implemented
+      protocol_reproducibility: reproducible
+      reference_reproducibility: unreproducible
+      limitations:
+        - SPARROW has no DINO-X-compatible keypoint head or trained pose checkpoint.
+        - DINO-X pose weights, preprocessing, and raw predictions are not public.
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 3 and Section 4.1.2
+
+  - id: dinox-pro-crowdpose-test-human-pose
+    title: DINO-X Pro CrowdPose test supervised human pose
+    compared_by: [DINO-X]
+    task: human_pose
+    dataset:
+      name: CrowdPose
+      version: official
+      split: test
+      annotation_format: CrowdPose keypoints
+    evaluation:
+      regime: supervised_keypoint_head
+      prompt: person_text_prompt
+      prediction: person_keypoints_17
+      evaluator: CrowdPose OKS keypoint evaluator
+      inference_path: detector_then_keypoint_head
+      training_data: [COCO, CrowdHuman, Human-Art]
+      metrics: *human_pose_metrics
+      notes:
+        - Keep the CrowdPose test evaluator separate from COCO keypoint evaluation.
+    support: *dinox_pose_registry_only
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 3 and Section 4.1.2
+
+  - id: dinox-pro-human-art-val-human-pose
+    title: DINO-X Pro Human-Art val supervised human pose
+    compared_by: [DINO-X]
+    task: human_pose
+    dataset:
+      name: Human-Art
+      version: official
+      split: val
+      annotation_format: Human-Art keypoints
+    evaluation:
+      regime: supervised_keypoint_head
+      prompt: person_text_prompt
+      prediction: person_keypoints_17
+      evaluator: Human-Art OKS keypoint evaluator
+      inference_path: detector_then_keypoint_head
+      training_data: [COCO, CrowdHuman, Human-Art]
+      metrics: *human_pose_metrics
+      notes:
+        - Human-Art is included in DINO-X pose training, so this is not a zero-shot result.
+    support: *dinox_pose_registry_only
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 3 and Section 4.1.2
+
+  - id: dinox-pro-hint-test-hand-pose-pck005
+    title: DINO-X Pro HInt test supervised hand pose PCK@0.05
+    compared_by: [DINO-X]
+    task: hand_pose
+    dataset:
+      name: HInt
+      version: official
+      split: test
+      annotation_format: HInt hand keypoints
+    evaluation:
+      regime: supervised_keypoint_head
+      prompt: hand_text_prompt
+      prediction: hand_keypoints_21
+      evaluator: HInt PCK
+      inference_path: detector_then_keypoint_head
+      training_data: [HInt, COCO, OneHand10K]
+      metrics:
+        - name: pck005_all_new_days
+          unit: percent
+          primary: true
+        - name: pck005_all_visor
+          unit: percent
+          primary: true
+        - name: pck005_all_ego4d
+          unit: percent
+          primary: true
+        - name: pck005_visible_new_days
+          unit: percent
+          primary: false
+        - name: pck005_visible_visor
+          unit: percent
+          primary: false
+        - name: pck005_visible_ego4d
+          unit: percent
+          primary: false
+        - name: pck005_occluded_new_days
+          unit: percent
+          primary: false
+        - name: pck005_occluded_visor
+          unit: percent
+          primary: false
+        - name: pck005_occluded_ego4d
+          unit: percent
+          primary: false
+      notes:
+        - PCK threshold is 0.05 of box size.
+        - Report all, visible, and occluded joints separately for New Days, VISOR, and Ego4D.
+    support: *dinox_pose_registry_only
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 4 and Section 4.1.2
+
+  # DINO-X object-level language head.
+  - id: dinox-pro-lvis-v1-val-region-recognition-zero-shot
+    title: DINO-X Pro LVIS v1 val zero-shot region recognition
+    compared_by: [DINO-X]
+    task: region_recognition
+    dataset:
+      name: LVIS
+      version: v1 object regions
+      split: val
+      annotation_format: source region-recognition benchmark format
+    evaluation:
+      regime: zero_shot_language_head
+      prompt: ground_truth_region
+      prediction: region_label_text
+      evaluator: Osprey semantic similarity evaluator
+      inference_path: frozen_detector_roi_features_then_language_head
+      metrics: &region_recognition_metrics
+        - name: semantic_similarity
+          unit: score
+          primary: true
+        - name: semantic_iou
+          unit: percent
+          primary: true
+      notes:
+        - This evaluates recognition within specified regions, not box detection AP.
+        - LVIS images and annotations were excluded from DINO-X language-head training according to the paper.
+    support: &dinox_language_registry_only
+      evaluator: external
+      capability: not_implemented
+      protocol_reproducibility: partial
+      reference_reproducibility: unreproducible
+      limitations:
+        - SPARROW does not implement or train the DINO-X language head.
+        - The paper refers to the Osprey evaluation but does not release DINO-X language-head weights or exact prediction artifacts.
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 5 and Section 4.1.3
+
+  - id: dinox-pro-paco-val-region-recognition-zero-shot
+    title: DINO-X Pro PACO val zero-shot part-region recognition
+    compared_by: [DINO-X]
+    task: region_recognition
+    dataset:
+      name: PACO
+      version: part regions
+      split: val
+      annotation_format: source region-recognition benchmark format
+    evaluation:
+      regime: zero_shot_language_head
+      prompt: ground_truth_part_region
+      prediction: region_label_text
+      evaluator: Osprey semantic similarity evaluator
+      inference_path: frozen_detector_roi_features_then_language_head
+      metrics: *region_recognition_metrics
+      notes:
+        - This is part-level region recognition and must not be pooled with LVIS object regions.
+        - PACO images and annotations were excluded from DINO-X language-head training according to the paper.
+    support: *dinox_language_registry_only
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 5 and Section 4.1.3
+
+  - id: dinox-pro-visual-genome-region-caption-zero-shot
+    title: DINO-X Pro Visual Genome zero-shot region captioning
+    compared_by: [DINO-X]
+    task: region_captioning
+    dataset:
+      name: Visual Genome
+      version: source_protocol
+      split: source_evaluation_split
+      annotation_format: region boxes and captions
+    evaluation:
+      regime: zero_shot_language_head
+      prompt: ground_truth_region
+      prediction: region_caption
+      evaluator: caption evaluation toolkit
+      inference_path: frozen_detector_roi_features_then_language_head
+      metrics: &caption_metrics
+        - name: cider
+          unit: score
+          primary: true
+        - name: meteor
+          unit: score
+          primary: true
+      notes:
+        - The paper Table 6 reports zero-shot CIDEr 143.2 while nearby prose states 142.1; use the table value only with an explicit source locator.
+    support: *dinox_language_registry_only
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 6 and Section 4.1.3
+
+  - id: dinox-pro-refcocog-region-caption-zero-shot
+    title: DINO-X Pro RefCOCOg zero-shot region captioning
+    compared_by: [DINO-X]
+    task: region_captioning
+    dataset:
+      name: RefCOCOg
+      version: source_protocol
+      split: source_evaluation_split
+      annotation_format: region boxes and captions
+    evaluation:
+      regime: zero_shot_language_head
+      prompt: ground_truth_region
+      prediction: region_caption
+      evaluator: caption evaluation toolkit
+      inference_path: frozen_detector_roi_features_then_language_head
+      metrics: *caption_metrics
+      notes:
+        - Keep RefCOCOg and Visual Genome metrics as separate dataset results.
+    support: *dinox_language_registry_only
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 6 and Section 4.1.3
+
+  - id: dinox-pro-visual-genome-region-caption-finetuned
+    title: DINO-X Pro Visual Genome fine-tuned region captioning
+    compared_by: [DINO-X]
+    task: region_captioning
+    dataset:
+      name: Visual Genome
+      version: source_protocol
+      split: source_evaluation_split
+      annotation_format: region boxes and captions
+    evaluation:
+      regime: language_head_finetuned_on_visual_genome
+      prompt: ground_truth_region
+      prediction: region_caption
+      evaluator: caption evaluation toolkit
+      inference_path: frozen_detector_roi_features_then_language_head
+      training_data: [Visual Genome]
+      metrics: *caption_metrics
+      notes:
+        - This fine-tuned row is not comparable to the zero-shot Visual Genome row without labeling the regime.
+    support: *dinox_language_registry_only
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 6 and Section 4.1.3
+
+  - id: dinox-pro-refcocog-region-caption-vg-finetuned
+    title: DINO-X Pro RefCOCOg region captioning after Visual Genome fine-tuning
+    compared_by: [DINO-X]
+    task: region_captioning
+    dataset:
+      name: RefCOCOg
+      version: source_protocol
+      split: source_evaluation_split
+      annotation_format: region boxes and captions
+    evaluation:
+      regime: language_head_finetuned_on_visual_genome
+      prompt: ground_truth_region
+      prediction: region_caption
+      evaluator: caption evaluation toolkit
+      inference_path: frozen_detector_roi_features_then_language_head
+      training_data: [Visual Genome]
+      metrics: *caption_metrics
+      notes:
+        - Record the Visual Genome fine-tuning dependency when reporting this RefCOCOg result.
+    support: *dinox_language_registry_only
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 6 and Section 4.1.3
+
+  # DINO-X Edge resolution-specific detection contracts. These are separate because the
+  # paper reports different AP and throughput at 640x640 and 800x1333.
+  - id: dinox-edge-coco-val2017-box-zero-shot-640
+    title: DINO-X Edge COCO val2017 zero-shot boxes at 640x640
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: COCO
+      version: "2017"
+      split: val2017
+      annotation_format: COCO instances JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: COCOeval
+      inference_path: model_native
+      image_size: 640x640
+      max_detections: 100
+      category_handling: preserve official category ids and prompt order
+      metrics: *coco_box_metrics
+      notes:
+        - Throughput must record runtime, precision, device, warm-up, synchronization, and text-cache policy.
+    support: &dinox_edge_reference_unreproducible
+      evaluator: external
+      capability: hosted_api_only
+      protocol_reproducibility: reproducible
+      reference_reproducibility: unreproducible
+      limitations:
+        - DINO-X Edge weights and TensorRT engines are not released, so published AP and FPS cannot be independently reproduced.
+        - Official dataset evaluation remains external to this registry.
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 7 and Section 4.2
+
+  - id: dinox-edge-lvis-v1-minival-box-zero-shot-fixed-ap-640
+    title: DINO-X Edge LVIS v1 minival zero-shot Fixed AP boxes at 640x640
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: model_native
+      image_size: 640x640
+      category_handling: preserve all 1203 category ids and frequency groups
+      metrics: *lvis_box_metrics
+      notes:
+        - Do not compare this 640x640 row with an 800x1333 row without labeling resolution.
+    support: *dinox_edge_reference_unreproducible
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 7 and Section 4.2
+
+  - id: dinox-edge-lvis-v1-val-box-zero-shot-fixed-ap-640
+    title: DINO-X Edge LVIS v1 val zero-shot Fixed AP boxes at 640x640
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: val
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: model_native
+      image_size: 640x640
+      category_handling: preserve all 1203 category ids and frequency groups
+      metrics: *lvis_box_metrics
+      notes:
+        - Do not compare this 640x640 row with an 800x1333 row without labeling resolution.
+    support: *dinox_edge_reference_unreproducible
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 7 and Section 4.2
+
+  - id: dinox-edge-coco-val2017-box-zero-shot-800x1333
+    title: DINO-X Edge COCO val2017 zero-shot boxes at 800x1333
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: COCO
+      version: "2017"
+      split: val2017
+      annotation_format: COCO instances JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: COCOeval
+      inference_path: model_native
+      image_size: 800x1333
+      max_detections: 100
+      category_handling: preserve official category ids and prompt order
+      metrics: *coco_box_metrics
+      notes:
+        - Throughput must record runtime, precision, device, warm-up, synchronization, and text-cache policy.
+    support: *dinox_edge_reference_unreproducible
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 7 and Section 4.2
+
+  - id: dinox-edge-lvis-v1-minival-box-zero-shot-fixed-ap-800x1333
+    title: DINO-X Edge LVIS v1 minival zero-shot Fixed AP boxes at 800x1333
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: model_native
+      image_size: 800x1333
+      category_handling: preserve all 1203 category ids and frequency groups
+      metrics: *lvis_box_metrics
+      notes:
+        - Do not compare this 800x1333 row with a 640x640 row without labeling resolution.
+    support: *dinox_edge_reference_unreproducible
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 7 and Section 4.2
+
+  - id: dinox-edge-lvis-v1-val-box-zero-shot-fixed-ap-800x1333
+    title: DINO-X Edge LVIS v1 val zero-shot Fixed AP boxes at 800x1333
+    compared_by: [DINO-X]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: val
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: model_native
+      image_size: 800x1333
+      category_handling: preserve all 1203 category ids and frequency groups
+      metrics: *lvis_box_metrics
+      notes:
+        - Do not compare this 800x1333 row with a 640x640 row without labeling resolution.
+    support: *dinox_edge_reference_unreproducible
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2411.14347
+        locator: Table 7 and Section 4.2
+
+  # YOLOE-26 LVIS minival detection. Prompt mode and inference head are independent
+  # axes: E2E is one-to-one/NMS-free; Non-E2E is one-to-many with NMS.
+  - id: yoloe26-lvis-v1-minival-box-text-e2e-fixed-ap
+    title: YOLOE-26 LVIS v1 minival text-prompt Fixed AP boxes, E2E
+    compared_by: [YOLOE-26]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names_mobileclip2_b
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: e2e_one_to_one_no_nms
+      image_size: 640x640
+      max_detections: 300
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - E2E AP must not be compared to a Non-E2E/NMS AP without labeling the head.
+    support: &yoloe_text_supported
+      evaluator: external
+      capability: supported
+      protocol_reproducibility: reproducible
+      reference_reproducibility: reproducible
+      limitations:
+        - Released weights and the pinned Ultralytics implementation can generate predictions, but official LVIS evaluation is external to this registry.
+    sources:
+      - &yolo26_paper
+        kind: paper
+        url: https://arxiv.org/abs/2606.03748
+        locator: Table S12 and Section S7, Prompt-based Detection
+      - &ultralytics_yolo26_docs
+        kind: official_repository
+        url: https://github.com/ultralytics/ultralytics/blob/f5f5d43/docs/en/models/yolo26.md
+        locator: YOLOE-26 Open-Vocabulary Detection and Segmentation
+
+  - id: yoloe26-lvis-v1-minival-box-text-nms-fixed-ap
+    title: YOLOE-26 LVIS v1 minival text-prompt Fixed AP boxes, Non-E2E/NMS
+    compared_by: [YOLOE-26]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names_mobileclip2_b
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: one_to_many_with_nms
+      image_size: 640x640
+      max_detections: 300
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - This is the paper's Non-E2E result; record NMS thresholds and implementation revision.
+    support: *yoloe_text_supported
+    sources: [*yolo26_paper, *ultralytics_yolo26_docs]
+
+  - id: yoloe26-lvis-v1-minival-box-visual-e2e-fixed-ap
+    title: YOLOE-26 LVIS v1 minival visual-prompt Fixed AP boxes, E2E
+    compared_by: [YOLOE-26]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON plus visual exemplar manifest
+    evaluation:
+      regime: zero_shot_visual_prompt
+      prompt: visual_reference_boxes_savpe
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: e2e_one_to_one_no_nms
+      image_size: 640x640
+      max_detections: 300
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - Every run must save the reference image ids, exemplar boxes, class ids, and preprocessing.
+        - E2E visual-prompt AP is distinct from text-prompt AP and Non-E2E visual-prompt AP.
+    support: &yoloe_visual_partial
+      evaluator: external
+      capability: supported
+      protocol_reproducibility: partial
+      reference_reproducibility: partial
+      limitations:
+        - The paper table does not identify a versioned visual-exemplar manifest; exact exemplar selection must be recorded by the run.
+        - Official LVIS evaluation is external to this registry.
+    sources: [*yolo26_paper, *ultralytics_yolo26_docs]
+
+  - id: yoloe26-lvis-v1-minival-box-visual-nms-fixed-ap
+    title: YOLOE-26 LVIS v1 minival visual-prompt Fixed AP boxes, Non-E2E/NMS
+    compared_by: [YOLOE-26]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON plus visual exemplar manifest
+    evaluation:
+      regime: zero_shot_visual_prompt
+      prompt: visual_reference_boxes_savpe
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: one_to_many_with_nms
+      image_size: 640x640
+      max_detections: 300
+      category_handling: preserve all 1203 category ids, frequency groups, and prompt order
+      metrics: *lvis_box_metrics
+      notes:
+        - Every run must save the reference image ids, exemplar boxes, class ids, and preprocessing.
+        - Record NMS thresholds and implementation revision.
+    support: *yoloe_visual_partial
+    sources: [*yolo26_paper, *ultralytics_yolo26_docs]
+
+  - id: yoloe26-lvis-v1-minival-box-prompt-free-e2e-fixed-ap
+    title: YOLOE-26 LVIS v1 minival prompt-free Fixed AP boxes, E2E
+    compared_by: [YOLOE-26]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot_prompt_free
+      prompt: internal_ramplusplus_4585_vocabulary
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: e2e_one_to_one_no_nms
+      image_size: 640x640
+      max_detections: 300
+      category_handling: map generated internal-vocabulary labels to LVIS categories using the pinned implementation
+      metrics: *lvis_box_metrics
+      notes:
+        - Prompt-free means the model uses its fixed internal 4585-class vocabulary; it is not text-prompt evaluation with an empty string.
+        - Table S14 reports E2E first and Non-E2E second in each slash-separated value.
+    support: &yoloe_prompt_free_supported
+      evaluator: external
+      capability: supported
+      protocol_reproducibility: reproducible
+      reference_reproducibility: reproducible
+      limitations:
+        - Released prompt-free weights and pinned code can generate predictions; official LVIS Fixed AP tooling is external.
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2606.03748
+        locator: Table S14 and Section S7, Prompt-free Detection
+      - *ultralytics_yolo26_docs
+
+  - id: yoloe26-lvis-v1-minival-box-prompt-free-nms-fixed-ap
+    title: YOLOE-26 LVIS v1 minival prompt-free Fixed AP boxes, Non-E2E/NMS
+    compared_by: [YOLOE-26]
+    task: object_detection
+    dataset:
+      name: LVIS
+      version: v1
+      split: minival
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot_prompt_free
+      prompt: internal_ramplusplus_4585_vocabulary
+      prediction: bbox
+      evaluator: LVIS Fixed AP
+      inference_path: one_to_many_with_nms
+      image_size: 640x640
+      max_detections: 300
+      category_handling: map generated internal-vocabulary labels to LVIS categories using the pinned implementation
+      metrics: *lvis_box_metrics
+      notes:
+        - Prompt-free means the model uses its fixed internal 4585-class vocabulary.
+        - Table S14 reports E2E first and Non-E2E second in each slash-separated value.
+        - Record NMS thresholds and implementation revision.
+    support: *yoloe_prompt_free_supported
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2606.03748
+        locator: Table S14 and Section S7, Prompt-free Detection
+      - *ultralytics_yolo26_docs
+
+  # YOLOE-26 mask results use LVIS val and standard mask AP. The paper does not label
+  # an E2E versus Non-E2E mask path, so the registry keeps inference_path unspecified.
+  - id: yoloe26-lvis-v1-val-mask-text-standard-ap
+    title: YOLOE-26 LVIS v1 val zero-shot text-prompt masks
+    compared_by: [YOLOE-26]
+    task: instance_segmentation
+    dataset:
+      name: LVIS
+      version: v1
+      split: val
+      annotation_format: LVIS v1 JSON
+    evaluation:
+      regime: zero_shot
+      prompt: text_category_names_mobileclip2_b
+      prediction: mask
+      evaluator: standard LVIS mask AP
+      inference_path: source_not_specified_e2e_or_nms
+      image_size: 640x640
+      category_handling: preserve all 1203 category ids and frequency groups
+      metrics: *lvis_mask_metrics
+      notes:
+        - Table S13 reports text and visual values separately on LVIS val using standard mask AP.
+        - Do not invent an E2E/Non-E2E split for masks unless a run explicitly evaluates both paths.
+    support: &yoloe_mask_partial
+      evaluator: external
+      capability: supported
+      protocol_reproducibility: partial
+      reference_reproducibility: partial
+      limitations:
+        - The source does not state whether Table S13 used the one-to-one E2E or one-to-many NMS detection path for masks.
+        - Official LVIS mask evaluation is external to this registry.
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2606.03748
+        locator: Table S13 and Section S7, Zero-shot Segmentation
+      - *ultralytics_yolo26_docs
+
+  - id: yoloe26-lvis-v1-val-mask-visual-standard-ap
+    title: YOLOE-26 LVIS v1 val zero-shot visual-prompt masks
+    compared_by: [YOLOE-26]
+    task: instance_segmentation
+    dataset:
+      name: LVIS
+      version: v1
+      split: val
+      annotation_format: LVIS v1 JSON plus visual exemplar manifest
+    evaluation:
+      regime: zero_shot_visual_prompt
+      prompt: visual_reference_boxes_savpe
+      prediction: mask
+      evaluator: standard LVIS mask AP
+      inference_path: source_not_specified_e2e_or_nms
+      image_size: 640x640
+      category_handling: preserve all 1203 category ids and frequency groups
+      metrics: *lvis_mask_metrics
+      notes:
+        - Every run must save the reference image ids, exemplar boxes, class ids, and preprocessing.
+        - Do not invent an E2E/Non-E2E split for masks unless a run explicitly evaluates both paths.
+    support: *yoloe_mask_partial
+    sources:
+      - kind: paper
+        url: https://arxiv.org/abs/2606.03748
+        locator: Table S13 and Section S7, Zero-shot Segmentation
+      - *ultralytics_yolo26_docs

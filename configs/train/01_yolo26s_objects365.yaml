@@ -1,0 +1,97 @@
+name: yolo26s-objects365v1-public-approx
+family: yolo
+model:
+  architecture: yolo26s.yaml
+data: ../datasets/objects365v1_local.yaml
+train:
+  epochs: 150
+  imgsz: 640
+  batch: 64
+  nbs: 128
+  workers: 16
+  device: "0,1"
+  optimizer: MuSGD
+  pretrained: false
+  lr0: 0.01
+  lrf: 0.01
+  momentum: 0.94
+  weight_decay: 0.0005
+  warmup_epochs: 1
+  patience: 0
+  close_mosaic: 8
+  box: 7.5
+  cls: 0.5
+  dfl: 6.0
+  mosaic: 1.0
+  mixup: 0.05
+  copy_paste: 0.15
+  scale: 0.9
+  fliplr: 0.5
+  degrees: 0.0
+  shear: 0.0
+  translate: 0.1
+  hsv_h: 0.02
+  hsv_s: 0.7
+  hsv_v: 0.4
+  bgr: 0.0
+  amp: true
+  cache: false
+  project: ${SPARROW_RUN_ROOT:-runs/train}
+requirements:
+  ultralytics_version: 8.4.95
+  min_gpus: 2
+  min_free_gpu_memory_gb: 32
+  min_free_disk_gb: 900
+  run_root: ${SPARROW_RUN_ROOT:-runs/train}
+  forbid_auto_download: true
+  dataset_paths:
+    - label: Objects365-v1 train images
+      path: ${SPARROW_DATA_ROOT}/Objects365-v1/images/train
+      kind: dir
+      min_entries: 580000
+      max_entries: 650000
+      glob: "**/*"
+    - label: Objects365-v1 validation images
+      path: ${SPARROW_DATA_ROOT}/Objects365-v1/images/val
+      kind: dir
+      min_entries: 25000
+      max_entries: 50000
+      glob: "**/*"
+    - label: Objects365-v1 train labels
+      path: ${SPARROW_DATA_ROOT}/Objects365-v1/labels/train
+      kind: dir
+      min_entries: 550000
+      max_entries: 650000
+      glob: "**/*.txt"
+      sample_yolo_label: true
+    - label: Objects365-v1 validation labels
+      path: ${SPARROW_DATA_ROOT}/Objects365-v1/labels/val
+      kind: dir
+      min_entries: 20000
+      max_entries: 50000
+      glob: "**/*.txt"
+      sample_yolo_label: true
+  dataset_manifests:
+    - label: Objects365-v1
+      path: ${SPARROW_DATA_ROOT}/manifests/objects365-v1.json
+      required:
+        dataset_id: Objects365
+        version: v1
+        preparation.annotation_format: coco-to-yolo
+      count_ranges:
+        counts.train_images: [580000, 650000]
+      required_artifact_roles: [train_annotations, val_annotations]
+      artifact_bindings:
+        train_annotations: ${SPARROW_DATA_ROOT}/Objects365-v1/annotations/train.json
+        val_annotations: ${SPARROW_DATA_ROOT}/Objects365-v1/annotations/val.json
+provenance:
+  training_data: [Objects365-v1-raw]
+  excluded_data: [COCO, LVIS]
+  implementation:
+    status: public-package-approximation
+    package: ultralytics==8.4.95
+    optimizer: MuSGD
+    actual_muon_weight: 0.2
+    actual_sgd_weight: 1.0
+    published_s_scale_muon_weight: 0.5
+    published_s_scale_sgd_weight: 0.5

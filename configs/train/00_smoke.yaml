@@ -1,0 +1,25 @@
+name: yolo26n-coco8-smoke
+family: yolo
+model:
+  architecture: yolo26n.yaml
+data: coco8.yaml
+train:
+  epochs: 1
+  imgsz: 64
+  batch: 2
+  workers: 0
+  device: cpu
+  optimizer: SGD
+  pretrained: false
+  project: runs/smoke
+  plots: false
+  val: false
+  verbose: false
+requirements:
+  ultralytics_version: 8.4.95
+  min_gpus: 0
+  min_free_disk_gb: 1
+  run_root: runs/smoke
+provenance:
+  training_data: [COCO8-smoke]
+  excluded_data: []

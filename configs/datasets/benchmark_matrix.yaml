@@ -1,0 +1,2 @@
+# Compatibility entry point retained for the original SPARROW command examples.
+include: ../benchmarks/catalog.yaml

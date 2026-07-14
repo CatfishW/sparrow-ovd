@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sparrow-ovd"
+version = "0.2.0"
+description = "Reproducible open-vocabulary detection experiments built around YOLOE-26"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+license = { text = "AGPL-3.0-or-later" }
+authors = [{ name = "SPARROW-OVD contributors" }]
+dependencies = [
+  "PyYAML>=6.0.2,<7",
+  "ultralytics==8.4.95",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3,<9",
+  "ruff>=0.12,<1",
+]
+export = [
+  "onnx>=1.17,<2",
+  "onnxruntime>=1.20,<1.24",
+]
+train = [
+  "clip @ git+https://github.com/ultralytics/CLIP.git@0fa238b2ba553fe76dc158348d8e34625e3e2470",
+]
+
+[project.scripts]
+sparrow = "sparrow_ovd.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sparrow_ovd"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"configs" = "sparrow_ovd/resources/configs"
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]

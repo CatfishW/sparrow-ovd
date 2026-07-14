@@ -1,0 +1,26 @@
+name: yolo26n-coco8-remote-gpu-smoke
+family: yolo
+model:
+  architecture: yolo26n.yaml
+data: coco8.yaml
+train:
+  epochs: 1
+  imgsz: 256
+  batch: 4
+  workers: 2
+  device: "1"
+  optimizer: SGD
+  pretrained: false
+  project: ${SPARROW_RUN_ROOT:-runs/smoke}
+  plots: false
+  val: false
+  verbose: false
+requirements:
+  ultralytics_version: 8.4.95
+  min_gpus: 1
+  min_free_gpu_memory_gb: 4
+  min_free_disk_gb: 2
+  run_root: ${SPARROW_RUN_ROOT:-runs/smoke}
+provenance:
+  training_data: [COCO8-smoke]
+  excluded_data: []
