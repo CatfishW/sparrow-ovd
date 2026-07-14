@@ -1,7 +1,9 @@
+import hashlib
 import io
 import json
 import os
 import stat
+import subprocess
 import tarfile
 import zipfile
 from pathlib import Path
@@ -17,9 +19,15 @@ from sparrow_ovd.dataset_prep import (
     parse_key_values,
     prepare_lvis,
     prepare_objects365_v1,
+    prepare_odinw35_evaluation,
     safe_extract_archive,
     verify_archive,
     write_dataset_manifest,
+)
+from sparrow_ovd.evaluation import (
+    PromptCategory,
+    _load_custom_protocol_manifest,
+    load_prompt_manifest,
 )
 from sparrow_ovd.manifest import sha256_file
 
@@ -596,3 +604,320 @@ def test_prepare_objects365_v1_rejects_ambiguous_and_escaping_media(tmp_path: Pa
     original.symlink_to(outside)
     with pytest.raises(DatasetPreparationError, match="escapes its source root"):
         _prepare_objects365_fixture(tmp_path, inputs)
+
+
+def _git_commit(root: Path, message: str) -> str:
+    subprocess.run(["git", "-C", str(root), "add", "."], check=True, capture_output=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(root),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-m",
+            message,
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+
+def _write_odinw35_fixture(tmp_path: Path) -> dict[str, object]:
+    from sparrow_ovd.catalog import get_protocol, load_catalog
+
+    protocol = get_protocol(load_catalog(), "gdino15-odinw35-box-zero-shot")
+    components = protocol["evaluation"]["aggregation"]["components"]
+    glip = tmp_path / "glip"
+    data = tmp_path / "components"
+    configs = glip / "configs" / "odinw_35"
+    configs.mkdir(parents=True)
+    all_paths: list[str] = []
+    image_paths: dict[str, Path] = {}
+    for index, component in enumerate(components, start=1):
+        split = "minival" if component == "websiteScreenshots" else "val"
+        logical_root = f"odinw/{component}/eval"
+        image_root = data / component / "eval"
+        image_root.mkdir(parents=True)
+        image_path = image_root / "image.jpg"
+        Image.new("RGB", (8, 6), (index % 255, 20, 30)).save(image_path)
+        image_paths[component] = image_path
+        annotation_name = (
+            "o " if component == "boggleBoards_416x416AutoOrient_export_" else "item"
+        )
+        override_name = (
+            "  "
+            if component == "ChessPieces_Chess_Pieces.v23-raw.coco"
+            else annotation_name
+        )
+        annotations = {
+            "images": [{"id": index, "file_name": "image.jpg", "width": 8, "height": 6}],
+            "annotations": [
+                {
+                    "id": index,
+                    "image_id": index,
+                    "category_id": 1,
+                    "bbox": [0, 0, 8, 6],
+                    "area": 48,
+                    "iscrowd": 0,
+                }
+            ],
+            "categories": [{"id": 1, "name": annotation_name}],
+        }
+        annotation_path = image_root / "annotations.json"
+        annotation_path.write_text(json.dumps(annotations), encoding="utf-8")
+        datasets: dict[str, object] = {
+            "TEST": repr((split,)),
+            "REGISTER": {
+                split: {
+                    "ann_file": f"{logical_root}/annotations.json",
+                    "img_dir": logical_root,
+                }
+            },
+            "OVERRIDE_CATEGORY": json.dumps(
+                [{"id": 1, "name": override_name, "supercategory": "fixture"}]
+            ),
+        }
+        if component == "Aquarium_Aquarium_Combined.v2-raw-1024.coco":
+            datasets["CAPTION_PROMPT"] = json.dumps(
+                [{"prefix": "there is an ", "name": "item", "suffix": " nearby"}]
+            )
+        config_path = configs / f"{component}.yaml"
+        config_path.write_text(
+            yaml.safe_dump({"DATASETS": datasets}, sort_keys=False), encoding="utf-8"
+        )
+        all_paths.append(f"configs/odinw_35/{component}.yaml")
+
+    (configs / "_all.json").write_text(json.dumps(all_paths), encoding="utf-8")
+    subprocess.run(["git", "init", str(glip)], check=True, capture_output=True)
+    commit = _git_commit(glip, "fixture")
+    return {
+        "glip": glip,
+        "data": data,
+        "components": components,
+        "image_paths": image_paths,
+        "commit": commit,
+    }
+
+
+def test_prepare_odinw35_eval_cli_emits_evaluator_compatible_manifests(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fixture = _write_odinw35_fixture(tmp_path)
+    output = tmp_path / "prepared"
+    assert (
+        main(
+            [
+                "data-prepare-odinw35-eval",
+                "--glip-root",
+                str(fixture["glip"]),
+                "--glip-commit",
+                str(fixture["commit"]),
+                "--odinw-root",
+                str(fixture["data"]),
+                "--output",
+                str(output),
+                "--inference-path",
+                "nms",
+            ]
+        )
+        == 0
+    )
+    summary = json.loads(capsys.readouterr().out)
+    assert summary["component_count"] == 35
+    assert summary["official_full_split"] is False
+    assert summary["max_detections"] == 100
+
+    index = json.loads((output / "odinw35-evaluation-preparation.json").read_text())
+    assert [entry["component_id"] for entry in index["components"]] == fixture["components"]
+    website = next(
+        entry for entry in index["components"] if entry["component_id"] == "websiteScreenshots"
+    )
+    assert website["evaluation_split"] == "minival"
+    assert website["annotation_path"].endswith("websiteScreenshots/eval/annotations.json")
+
+    chess = "ChessPieces_Chess_Pieces.v23-raw.coco"
+    chess_prompts = load_prompt_manifest(output / "prompts" / f"{chess}.json")
+    assert chess_prompts == [PromptCategory(1, "item", " ")]
+    boggle = "boggleBoards_416x416AutoOrient_export_"
+    boggle_prompts = load_prompt_manifest(output / "prompts" / f"{boggle}.json")
+    assert boggle_prompts == [PromptCategory(1, "o ", "o ")]
+    loaded_protocol = _load_custom_protocol_manifest(output / "protocols" / f"{chess}.json")
+    assert loaded_protocol["protocol_kind"] == "odinw"
+    assert loaded_protocol["official_full_split"] is False
+    assert loaded_protocol["max_detections"] == 100
+
+
+def test_prepare_odinw35_rejects_noncanonical_membership_atomically(tmp_path: Path) -> None:
+    fixture = _write_odinw35_fixture(tmp_path)
+    all_json = Path(fixture["glip"]) / "configs/odinw_35/_all.json"
+    payload = json.loads(all_json.read_text())
+    all_json.write_text(json.dumps(payload[:-1]), encoding="utf-8")
+    commit = _git_commit(Path(fixture["glip"]), "remove member")
+    output = tmp_path / "prepared"
+    with pytest.raises(DatasetPreparationError, match="canonical catalog membership"):
+        prepare_odinw35_evaluation(
+            glip_root=Path(fixture["glip"]),
+            odinw_root=Path(fixture["data"]),
+            output=output,
+            inference_path="nms",
+            expected_glip_commit=commit,
+        )
+    assert not output.exists()
+    assert not list(tmp_path.glob(".prepared.prepare-*"))
+
+
+def test_prepare_odinw35_rejects_ambiguous_eval_registration_atomically(
+    tmp_path: Path,
+) -> None:
+    fixture = _write_odinw35_fixture(tmp_path)
+    component = str(fixture["components"][0])
+    config_path = Path(fixture["glip"]) / f"configs/odinw_35/{component}.yaml"
+    config = yaml.safe_load(config_path.read_text())
+    registration = config["DATASETS"]["REGISTER"]["val"]
+    config["DATASETS"]["TEST"] = repr(("val", "second"))
+    config["DATASETS"]["REGISTER"]["second"] = registration
+    config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
+    commit = _git_commit(Path(fixture["glip"]), "ambiguous split")
+    output = tmp_path / "prepared"
+    with pytest.raises(DatasetPreparationError, match="exactly one named evaluation split"):
+        prepare_odinw35_evaluation(
+            glip_root=Path(fixture["glip"]),
+            odinw_root=Path(fixture["data"]),
+            output=output,
+            inference_path="e2e",
+            expected_glip_commit=commit,
+        )
+    assert not output.exists()
+
+
+def test_prepare_odinw35_normalizes_only_hash_bound_dimension_defects(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sparrow_ovd.dataset_prep as dataset_prep
+    from sparrow_ovd.manifest import canonical_sha256
+
+    fixture = _write_odinw35_fixture(tmp_path)
+    component = str(fixture["components"][0])
+    source = Path(fixture["data"]) / component / "eval/annotations.json"
+    payload = json.loads(source.read_text())
+    image_id = payload["images"][0]["id"]
+    payload["images"][0]["width"] = 9
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    source_sha256 = sha256_file(source)
+
+    normalized = json.loads(source.read_text())
+    normalized["images"][0]["width"] = 8
+    normalized_text = json.dumps(
+        normalized, indent=2, sort_keys=True, ensure_ascii=False
+    ) + "\n"
+    normalized_sha256 = hashlib.sha256(normalized_text.encode()).hexdigest()
+    monkeypatch.setitem(
+        dataset_prep._ODINW_DIMENSION_NORMALIZATION_RULES,
+        component,
+        {
+            "glip_commit": fixture["commit"],
+            "annotation_sha256": source_sha256,
+            "change_count": 1,
+            "image_ids_sha256": canonical_sha256([image_id]),
+            "declared_dimensions": [9, 6],
+            "actual_dimensions": [8, 6],
+            "normalized_annotation_sha256": normalized_sha256,
+        },
+    )
+
+    output = tmp_path / "prepared"
+    summary = prepare_odinw35_evaluation(
+        glip_root=Path(fixture["glip"]),
+        odinw_root=Path(fixture["data"]),
+        output=output,
+        inference_path="nms",
+        expected_glip_commit=str(fixture["commit"]),
+    )
+    assert summary["normalized_annotation_count"] == 1
+    assert json.loads(source.read_text())["images"][0]["width"] == 9
+    normalized_path = output / "annotations" / f"{component}.json"
+    assert sha256_file(normalized_path) == normalized_sha256
+    assert json.loads(normalized_path.read_text())["images"][0]["width"] == 8
+
+    index = json.loads((output / "odinw35-evaluation-preparation.json").read_text())
+    entry = index["components"][0]
+    assert entry["source_annotation"] == {
+        "path": str(source.resolve()),
+        "sha256": source_sha256,
+    }
+    assert entry["evaluation_annotation"] == {
+        "path": str(normalized_path),
+        "sha256": normalized_sha256,
+        "normalized": True,
+    }
+    assert entry["dimension_normalization"]["changes"] == [
+        {
+            "image_id": image_id,
+            "file_name": "image.jpg",
+            "old_dimensions": [9, 6],
+            "new_dimensions": [8, 6],
+        }
+    ]
+    protocol = _load_custom_protocol_manifest(
+        output / "protocols" / f"{component}.json"
+    )
+    assert protocol["annotation_identity"]["annotation_sha256"] == normalized_sha256
+    load_prompt_manifest(
+        output / "prompts" / f"{component}.json",
+        expected_annotation_sha256=normalized_sha256,
+    )
+
+
+def test_prepare_odinw35_rejects_unrecognized_dimension_mismatch(tmp_path: Path) -> None:
+    fixture = _write_odinw35_fixture(tmp_path)
+    component = str(fixture["components"][0])
+    source = Path(fixture["data"]) / component / "eval/annotations.json"
+    payload = json.loads(source.read_text())
+    payload["images"][0]["width"] = 9
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    output = tmp_path / "prepared"
+    with pytest.raises(DatasetPreparationError, match="not an exact pinned normalization rule"):
+        prepare_odinw35_evaluation(
+            glip_root=Path(fixture["glip"]),
+            odinw_root=Path(fixture["data"]),
+            output=output,
+            inference_path="nms",
+            expected_glip_commit=str(fixture["commit"]),
+        )
+    assert not output.exists()
+
+
+def test_prepare_odinw35_rejects_missing_media_and_dirty_metadata(tmp_path: Path) -> None:
+    fixture = _write_odinw35_fixture(tmp_path)
+    component = str(fixture["components"][0])
+    Path(fixture["image_paths"][component]).unlink()
+    with pytest.raises(DatasetPreparationError, match="image is missing"):
+        prepare_odinw35_evaluation(
+            glip_root=Path(fixture["glip"]),
+            odinw_root=Path(fixture["data"]),
+            output=tmp_path / "missing-output",
+            inference_path="nms",
+            expected_glip_commit=str(fixture["commit"]),
+        )
+
+    Image.new("RGB", (8, 6), "red").save(Path(fixture["image_paths"][component]))
+    config_path = Path(fixture["glip"]) / f"configs/odinw_35/{component}.yaml"
+    config_path.write_text(config_path.read_text() + "\n# dirty\n", encoding="utf-8")
+    with pytest.raises(DatasetPreparationError, match="tracked local modifications"):
+        prepare_odinw35_evaluation(
+            glip_root=Path(fixture["glip"]),
+            odinw_root=Path(fixture["data"]),
+            output=tmp_path / "dirty-output",
+            inference_path="nms",
+            expected_glip_commit=str(fixture["commit"]),
+        )

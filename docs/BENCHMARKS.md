@@ -168,6 +168,13 @@ protocol, annotation SHA-256, all three counts, and image/category-ID digests. I
 declare `protocol_kind: odinw` or `custom` and `official_full_split: false`; custom files
 are categorically unable to mint an official claim.
 
+For ODinW35, generate all 35 component protocol and source-bound prompt manifests from
+the pinned GLIP checkout with `sparrow data-prepare-odinw35-eval`; see
+[Dataset preparation](DATA_PREPARATION.md#prepare-odinw35-evaluation-manifests). The
+generator consumes only the canonical `_all.json` membership and each config's explicit
+evaluation registration. It binds the public GLIP prompt metadata, not Grounding DINO
+1.5's unpublished manual category-name refinements.
+
 ```json
 {
   "schema_version": 1,

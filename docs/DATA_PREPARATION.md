@@ -144,6 +144,73 @@ The emitted schema-v1 manifest binds the normalized train/val JSONs and copied c
 descriptor by SHA-256. Its counts include images, input annotations, emitted boxes,
 empty labels, skipped crowd boxes, and skipped degenerate boxes for both splits.
 
+## Prepare ODinW35 evaluation manifests
+
+The ODinW archives and GLIP metadata must already exist locally. The command does not
+download data. `--odinw-root` is the extracted directory corresponding to the logical
+`odinw/` prefix stored in each GLIP registration; it is not discovered by directory
+name heuristics.
+
+```bash
+export DATA=/data/benwulab/sparrow-ovd/datasets
+
+uv run sparrow data-prepare-odinw35-eval \
+  --glip-root "$DATA/odinw35/glip-metadata" \
+  --glip-commit 9dda9558c1ef59bb6cdc8e896e2bcab775a68ff0 \
+  --odinw-root "$DATA/odinw35/components" \
+  --output "$DATA/odinw35/evaluation-manifests-nms" \
+  --inference-path nms
+```
+
+The pinned commit's `configs/odinw_35/_all.json` SHA-256 is
+`fe0641ef5540cf0e0e0ef9622afa319f3aed8aad948bce0709ef5689434c3dbb`.
+Preparation requires that exact 35-entry membership and order from the benchmark
+catalog, verifies that all selected metadata files are tracked and clean at the
+supplied commit, and reads each config's single `DATASETS.TEST` registration. It never
+falls back to globbing for `test`, `valid`, or `mini_val` directories.
+
+For every component, the command checks the registered annotation and image roots,
+unique IDs, annotation references, bounding boxes, safe image paths, decodable media,
+and JSON/media dimensions. It also verifies that GLIP's ordered
+`OVERRIDE_CATEGORY` IDs match the annotation order and applies the published
+`CAPTION_PROMPT` strings where present. Published whitespace is retained verbatim;
+this matters for the Chess whitespace-only override and Boggle's distinct `o` and
+`o ` classes.
+
+Two defects in the downloaded official-source JSONs are normalized into new output
+files without modifying the source: all 58 Chess eval records declare `2048x1372`
+for decoded `2048x1371` media, and 175 self-driving eval records declare `0x0` for
+decoded `1920x1200` media. Each exception is admitted only when the GLIP commit, raw
+annotation SHA-256, changed-image-ID digest, count, old/new dimensions, and resulting
+normalized JSON SHA-256 all match pinned rules. The index retains the raw annotation
+path and hash and records every affected image ID, filename, and old/new dimensions.
+Any other dimension mismatch fails closed.
+
+The output is published atomically and contains:
+
+```text
+evaluation-manifests-nms/
+  odinw35-evaluation-preparation.json
+  annotations/<component-with-pinned-source-defect>.json
+  protocols/<canonical-component-id>.json
+  prompts/<canonical-component-id>.json
+```
+
+The index binds the GLIP commit, `_all.json`, complete config set, source annotation
+and image roots, raw/normalized annotation identity, normalization ledger, and every
+generated file hash. Protocol and prompt manifests bind the normalized copy when one
+is required and the untouched source otherwise. Each component protocol binds
+COCOeval, the selected `nms` or `e2e` path, the standard COCO 100-detection inference
+cap, all annotation counts and ID digests, and the corresponding prompt protocol.
+Every file has `protocol_kind: odinw` and `official_full_split: false`, so it cannot be
+mistaken for a built-in official claim.
+
+These prompt manifests reproduce public GLIP metadata. Grounding DINO 1.5's additional
+manual category-name edits are unpublished, so results from these inputs are auditable
+public-metadata comparisons, not exact reproductions of that proprietary prompt set.
+Run the command separately into a new output directory when evaluating the other
+inference path; output collisions are rejected rather than overwritten.
+
 ## Generate manifests for prepared training data
 
 `data-manifest` is the generic schema-v1 generator used after grounding datasets such

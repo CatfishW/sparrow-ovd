@@ -453,6 +453,8 @@ def _load_prompt_manifest_document(
             "category_order",
             "dataset_yaml_sha256",
             "generator",
+            "metadata_commit",
+            "metadata_manifest_sha256",
             "prompt_protocol",
         }
         if source_unknown:
@@ -469,7 +471,9 @@ def _load_prompt_manifest_document(
             raise EvaluationError("prompt manifest source category_count does not match categories")
         if source_metadata.get("category_order") != "annotation-json-order":
             raise EvaluationError("prompt manifest source category_order is unsupported")
-        if source_metadata.get("generator") not in {
+        generator = source_metadata.get("generator")
+        if generator not in {
+            "sparrow data-prepare-odinw35",
             "sparrow prompts-from-annotations",
             "sparrow prompts-from-dataset-yaml",
             "manual-reviewed",
@@ -486,6 +490,24 @@ def _load_prompt_manifest_document(
             or _SHA256_PATTERN.fullmatch(dataset_yaml_sha256) is None
         ):
             raise EvaluationError("prompt manifest source dataset_yaml_sha256 is invalid")
+        metadata_commit = source_metadata.get("metadata_commit")
+        metadata_manifest_sha256 = source_metadata.get("metadata_manifest_sha256")
+        if generator == "sparrow data-prepare-odinw35":
+            if (
+                not isinstance(metadata_commit, str)
+                or re.fullmatch(r"[0-9a-f]{40}", metadata_commit) is None
+                or not isinstance(metadata_manifest_sha256, str)
+                or _SHA256_PATTERN.fullmatch(metadata_manifest_sha256) is None
+                or dataset_yaml_sha256 is None
+            ):
+                raise EvaluationError(
+                    "ODinW prompt manifests must bind the metadata commit, _all.json, "
+                    "and component YAML hashes"
+                )
+        elif metadata_commit is not None or metadata_manifest_sha256 is not None:
+            raise EvaluationError(
+                "prompt metadata commit fields require the ODinW preparation generator"
+            )
         if (
             expected_annotation_sha256 is not None
             and annotation_sha256 != expected_annotation_sha256
@@ -494,6 +516,10 @@ def _load_prompt_manifest_document(
                 "prompt manifest source hash does not match the evaluation annotation JSON"
             )
 
+    allow_glip_whitespace = (
+        isinstance(source_metadata, dict)
+        and source_metadata.get("generator") == "sparrow data-prepare-odinw35"
+    )
     categories: list[PromptCategory] = []
     for index, record in enumerate(records):
         if not isinstance(record, dict):
@@ -508,9 +534,13 @@ def _load_prompt_manifest_document(
         prompt = record.get("prompt", name)
         if isinstance(category_id, bool) or not isinstance(category_id, int):
             raise EvaluationError(f"prompt category {index} id must be an integer")
-        if not isinstance(name, str) or not name or name.strip() != name:
+        if not isinstance(name, str) or not name or (
+            not allow_glip_whitespace and name.strip() != name
+        ):
             raise EvaluationError(f"prompt category {index} name must be a trimmed string")
-        if not isinstance(prompt, str) or not prompt or prompt.strip() != prompt:
+        if not isinstance(prompt, str) or not prompt or (
+            not allow_glip_whitespace and prompt.strip() != prompt
+        ):
             raise EvaluationError(f"prompt category {index} prompt must be a trimmed string")
         categories.append(PromptCategory(category_id, name, prompt))
 

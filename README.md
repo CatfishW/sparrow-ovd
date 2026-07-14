@@ -1,5 +1,7 @@
 # SPARROW-OVD
 
+[![CI](https://github.com/CatfishW/sparrow-ovd/actions/workflows/ci.yml/badge.svg)](https://github.com/CatfishW/sparrow-ovd/actions/workflows/ci.yml)
+
 SPARROW-OVD is a reproducible research harness for efficient open-vocabulary object
 detection. This `0.2` reconstruction replaces a prose-only prototype whose generated
 source artifacts were not available in this workspace. It does **not** claim continuity

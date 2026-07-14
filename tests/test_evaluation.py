@@ -210,6 +210,37 @@ def test_prompt_manifest_preserves_explicit_order(tmp_path: Path) -> None:
     ]
 
 
+def test_glip_prompt_whitespace_requires_complete_metadata_binding(tmp_path: Path) -> None:
+    path = tmp_path / "odinw-prompts.json"
+    payload = {
+        "schema_version": 1,
+        "source": {
+            "annotation_sha256": "a" * 64,
+            "category_count": 1,
+            "category_order": "annotation-json-order",
+            "dataset_yaml_sha256": "b" * 64,
+            "generator": "sparrow data-prepare-odinw35",
+            "metadata_commit": "c" * 40,
+            "metadata_manifest_sha256": "d" * 64,
+            "prompt_protocol": "glip-fixture",
+        },
+        "categories": [{"id": 1, "name": "o ", "prompt": " "}],
+    }
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    assert load_prompt_manifest(path) == [PromptCategory(1, "o ", " ")]
+
+    del payload["source"]["metadata_manifest_sha256"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(EvaluationError, match="must bind the metadata commit"):
+        load_prompt_manifest(path)
+
+    payload["source"]["generator"] = "manual-reviewed"
+    del payload["source"]["metadata_commit"]
+    path.write_text(json.dumps(payload), encoding="utf-8")
+    with pytest.raises(EvaluationError, match="trimmed string"):
+        load_prompt_manifest(path)
+
+
 def test_bbox_run_writes_raw_metrics_and_hashed_manifest(tmp_path: Path, monkeypatch) -> None:
     paths = _write_inputs(tmp_path)
     model = _FakeModel(paths["images"])

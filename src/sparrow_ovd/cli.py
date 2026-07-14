@@ -226,6 +226,20 @@ def _data_prepare_objects365_v1_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def _data_prepare_odinw35_eval_command(args: argparse.Namespace) -> int:
+    from .dataset_prep import prepare_odinw35_evaluation
+
+    summary = prepare_odinw35_evaluation(
+        glip_root=args.glip_root,
+        odinw_root=args.odinw_root,
+        output=args.output,
+        inference_path=args.inference_path,
+        expected_glip_commit=args.glip_commit,
+    )
+    print(json.dumps(summary, indent=2, sort_keys=True))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="sparrow", description="SPARROW-OVD research harness")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -408,6 +422,28 @@ def build_parser() -> argparse.ArgumentParser:
         "--mode", choices=("symlink", "hardlink", "copy"), default="symlink"
     )
     data_prepare_objects365.set_defaults(handler=_data_prepare_objects365_v1_command)
+
+    data_prepare_odinw35 = subparsers.add_parser(
+        "data-prepare-odinw35-eval",
+        help="audit pinned GLIP ODinW35 eval assets and emit bound manifests",
+    )
+    data_prepare_odinw35.add_argument("--glip-root", type=Path, required=True)
+    data_prepare_odinw35.add_argument(
+        "--glip-commit",
+        required=True,
+        help="exact 40-character commit expected at --glip-root",
+    )
+    data_prepare_odinw35.add_argument(
+        "--odinw-root",
+        type=Path,
+        required=True,
+        help="extracted directory corresponding to GLIP's logical odinw/ root",
+    )
+    data_prepare_odinw35.add_argument("--output", type=Path, required=True)
+    data_prepare_odinw35.add_argument(
+        "--inference-path", choices=("e2e", "nms"), required=True
+    )
+    data_prepare_odinw35.set_defaults(handler=_data_prepare_odinw35_eval_command)
     return parser
 
 
